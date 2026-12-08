@@ -264,12 +264,29 @@ that command; it is not written into the main config. `search`, `recall`, and
 
 | Tool | Purpose |
 |---|---|
-| `vault_status` | Thread, archive counts, latest checkpoint, queue state, bridge availability |
-| `vault_search` | Full-text search returning refs, snippets, roles, and transcript paths |
-| `vault_recall` | Exact originals by ref or query; oversized output is written to a local file |
+| `vault_status` | Thread, archive counts, latest checkpoint, queue state, bridge availability; `view: "ranges"` lists checkpoint spans |
+| `vault_search` | Full-text search returning refs, snippets, roles, transcript paths, `pair_ref`, and `range_ref` |
+| `vault_recall` | Exact originals by ref/query, checkpoint span, or `start_ref`/`end_ref`; paired tool calls/outputs are included by default |
 | `vault_compact` | Create a checkpoint and queue native compaction after the current turn |
 
 Recall defaults to 4,000 estimated tokens with a hard cap of 12,000. Larger results are saved under `~/.codex/context-vault/recall/` with mode `0600`, and the tool returns a path plus a short preview.
+
+Checkpoint and range recovery:
+
+```text
+vault_status({"view":"ranges","thread_id":"<thread>"})
+vault_recall({"checkpoint_ref":"ckpt_000007","thread_id":"<thread>"})
+vault_recall({"start_ref":"m000301","end_ref":"m000340","thread_id":"<thread>"})
+```
+
+A checkpoint stores the inclusive span from the previous checkpoint boundary to
+the latest archived message. Older checkpoints created by 0.1.0 may start at the
+beginning of the thread. Very large spans are capped per call and the response
+warns when a narrower range is required.
+
+Tool calls and outputs are paired by Codex `call_id`/`item_id`. Search exposes
+`pair_ref`; recall includes the missing counterpart by default. Pass
+`include_paired: false` only when one side is needed alone.
 
 Set `CONTEXT_VAULT_DEBUG_TIMING=1` to include per-call timings in the text and
 structured result and to log them to stderr. The server measures `ensure_ingest`,
@@ -307,6 +324,12 @@ The intended flow is:
 4. `PreCompact` archives the transcript and creates a checkpoint.
 5. `PostCompact` stores the compaction summary and marks a pending manifest.
 6. `SessionStart(source=compact)` injects the manifest immediately.
+
+The manifest is a handoff capsule rather than only a list of search words. It
+includes the current checkpoint span, recently available checkpoint ranges and
+themes, user constraints/acceptance anchors, paired tool evidence, exact
+paths/errors, and explicit `vault_recall({"checkpoint_ref": ...})` instructions.
+It still stays within its own small token budget.
 
 Codex versions have had cases where manual `/compact` does not fire `SessionStart(source=compact)`, or where the post-compaction start is delayed. To cover that, `PostCompact` leaves a pending manifest; the next `UserPromptSubmit` injects it only if `SessionStart` did not already consume it. The skill also tells the model to call `vault_status` after a manual compaction.
 

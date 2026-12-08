@@ -91,10 +91,17 @@ function responseItemRecord(item, context) {
     item.call_id ||
     sha256(`${context.ordinal}:${type}:${jsonString(item)}`).slice(0, 24);
   const sourceKey = `ri:${context.threadId}:${type}:${id}`;
+  const toolItem =
+    type === "function_call" ||
+    type === "custom_tool_call" ||
+    type === "function_call_output" ||
+    type === "custom_tool_call_output";
   const base = {
     threadId: context.threadId,
     sourceKey,
-    itemId: item.id || item.call_id || null,
+    // Pair calls and outputs with the same call_id. Older archives may still
+    // contain output ids here; pairing simply skips those rows.
+    itemId: (toolItem ? item.call_id || item.id : item.id || item.call_id) || null,
     timestamp: context.timestamp,
     transcriptPath: context.transcriptPath,
     raw: null,

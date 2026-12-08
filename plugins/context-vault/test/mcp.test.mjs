@@ -94,6 +94,11 @@ test("MCP lists exactly the four vault tools", () => {
       });
     }
     assert.equal(byName.vault_recall.inputSchema.properties.mode, undefined);
+    assert.deepEqual(byName.vault_status.inputSchema.properties.view.enum, ["summary", "ranges"]);
+    assert.equal(byName.vault_recall.inputSchema.properties.checkpoint_ref.type, "string");
+    assert.equal(byName.vault_recall.inputSchema.properties.start_ref.type, "string");
+    assert.equal(byName.vault_recall.inputSchema.properties.end_ref.type, "string");
+    assert.equal(byName.vault_recall.inputSchema.properties.include_paired.type, "boolean");
   } finally {
     cleanup(ctx.root);
   }
@@ -181,6 +186,125 @@ test("vault_recall returns exact text by ref and validates hostile refs", () => 
     const invalid = responseFor(messages, 2).result;
     assert.equal(invalid.isError, true);
     assert.match(invalid.content[0].text, /provide refs/);
+  } finally {
+    cleanup(ctx.root);
+  }
+});
+
+test("checkpoint spans and explicit ranges can be recalled exactly", () => {
+  const ctx = setup();
+  try {
+    const vault = makeVault(ctx.dataDir);
+    const rows = ctx.refs.map((ref) => vault.getMessageByRef(ref, THREAD_A));
+    const checkpoint = vault.createCheckpoint({
+      threadId: THREAD_A,
+      trigger: "auto",
+      reason: "test range",
+      focus: "keep exact ENOENT and Chinese text",
+      manifest: "checkpoint manifest for exact range recall",
+      messageCount: rows.length,
+      firstRef: rows[0].ref,
+      lastRef: rows[1].ref,
+      lastSeq: rows[1].seq,
+    });
+    vault.close();
+
+    const messages = mcpSession(
+      [
+        call(1, "vault_status", { thread_id: THREAD_A, view: "ranges" }),
+        call(2, "vault_recall", { thread_id: THREAD_A, checkpoint_ref: checkpoint.ref }),
+        call(
+          3,
+          "vault_recall",
+          { thread_id: THREAD_A, start_ref: rows[1].ref, end_ref: rows[2].ref },
+        ),
+        call(4, "vault_search", { thread_id: THREAD_A, query: "ENOENT" }),
+      ],
+      ctx,
+    );
+
+    const status = responseFor(messages, 1).result;
+    assert.equal(status.structuredContent.view, "ranges");
+    assert.equal(status.structuredContent.ranges.length, 1);
+    assert.equal(status.structuredContent.ranges[0].ref, checkpoint.ref);
+    assert.equal(status.structuredContent.ranges[0].first_ref, rows[0].ref);
+    assert.equal(status.structuredContent.ranges[0].last_ref, rows[1].ref);
+    assert.equal(status.structuredContent.ranges[0].range_messages, 2);
+    assert.match(status.content[0].text, /checkpoint ranges:/);
+
+    const span = responseFor(messages, 2).result;
+    assert.equal(span.isError, false);
+    assert.equal(span.structuredContent.checkpoint_ref, checkpoint.ref);
+    assert.match(span.content[0].text, /checkpoint manifest for exact range recall/);
+    assert.match(span.content[0].text, /Fix \/home\/user\/app\/server\.mjs/);
+    assert.match(span.content[0].text, /ENOENT: no such file or directory/);
+
+    const explicit = responseFor(messages, 3).result;
+    assert.equal(explicit.isError, false);
+    assert.match(explicit.content[0].text, /ENOENT: no such file or directory/);
+    assert.match(explicit.content[0].text, /中文数据库精确检索/);
+    assert.doesNotMatch(explicit.content[0].text, /Fix \/home\/user\/app\/server\.mjs/);
+
+    const search = responseFor(messages, 4).result;
+    const match = search.structuredContent.results.find((row) => row.kind === "tool_output");
+    assert.equal(match.range_ref, checkpoint.ref);
+  } finally {
+    cleanup(ctx.root);
+  }
+});
+
+test("tool calls and outputs are paired in search and recall", () => {
+  const ctx = setup();
+  try {
+    const vault = makeVault(ctx.dataDir);
+    const inserted = seedMessages(vault, THREAD_A, [
+      {
+        sourceKey: "mcp-pair-call",
+        role: "assistant",
+        kind: "tool_call",
+        itemId: "call-marker",
+        content: "tool call: exec\n{\"cmd\":\"echo PAIR_CALL\"}",
+      },
+      {
+        sourceKey: "mcp-pair-output",
+        role: "tool",
+        kind: "tool_output",
+        itemId: "call-marker",
+        content: "tool output: exec\nPAIR_OUTPUT_MARKER exact result",
+      },
+    ]);
+    vault.close();
+
+    const messages = mcpSession(
+      [
+        call(1, "vault_search", { thread_id: THREAD_A, query: "PAIR_OUTPUT_MARKER" }),
+        call(2, "vault_recall", { thread_id: THREAD_A, refs: [inserted.refs[0]] }),
+        call(
+          3,
+          "vault_recall",
+          { thread_id: THREAD_A, refs: [inserted.refs[0]], include_paired: false },
+        ),
+      ],
+      ctx,
+    );
+
+    const search = responseFor(messages, 1).result;
+    const hit = search.structuredContent.results.find(
+      (row) => row.ref === inserted.refs[1],
+    );
+    assert.equal(hit.pair_ref, inserted.refs[0]);
+    assert.match(search.content[0].text, /paired tool ref:/);
+
+    const paired = responseFor(messages, 2).result;
+    assert.match(paired.content[0].text, /PAIR_OUTPUT_MARKER exact result/);
+    assert.equal(
+      paired.structuredContent.paired_refs[inserted.refs[0]],
+      inserted.refs[1],
+    );
+
+    const single = responseFor(messages, 3).result;
+    assert.doesNotMatch(single.content[0].text, /PAIR_OUTPUT_MARKER exact result/);
+    assert.deepEqual(single.structuredContent.paired_refs, {});
   } finally {
     cleanup(ctx.root);
   }

@@ -514,6 +514,170 @@ export class Vault {
     return validRefs.map((ref) => byRef.get(ref)).filter(Boolean);
   }
 
+  getMessageByRef(ref, threadId = null) {
+    const valid = validateRef(ref);
+    if (!valid || !valid.startsWith("m")) return null;
+    const id = validateThreadId(threadId);
+    return this.get(
+      `SELECT * FROM messages WHERE ref = ?${id ? " AND thread_id = ?" : ""}`,
+      ...(id ? [valid, id] : [valid]),
+    ) || null;
+  }
+
+  getMessagesBySeqRange(threadId, startSeq, endSeq, options = {}) {
+    const id = validateThreadId(threadId);
+    const start = Number.parseInt(String(startSeq ?? ""), 10);
+    const end = Number.parseInt(String(endSeq ?? ""), 10);
+    if (!id || !Number.isFinite(start) || !Number.isFinite(end) || start > end) {
+      return { rows: [], truncated: false };
+    }
+    const limit = clampInt(options.limit, 1, 5000, 2000);
+    const rows = this.all(
+      `SELECT * FROM messages
+       WHERE thread_id = ? AND seq >= ? AND seq <= ?
+       ORDER BY seq ASC LIMIT ?`,
+      id,
+      start,
+      end,
+      limit + 1,
+    );
+    return { rows: rows.slice(0, limit), truncated: rows.length > limit };
+  }
+
+  checkpointRangeStart(threadId) {
+    const id = validateThreadId(threadId);
+    if (!id) return null;
+    const previous = this.latestCheckpoint(id);
+    const previousSeq = Number(previous?.last_seq || 0);
+    if (previousSeq > 0) {
+      return this.get(
+        `SELECT ref, seq FROM messages
+         WHERE thread_id = ? AND seq > ? ORDER BY seq ASC LIMIT 1`,
+        id,
+        previousSeq,
+      ) || this.get(
+        "SELECT ref, seq FROM messages WHERE thread_id = ? AND seq = ? LIMIT 1",
+        id,
+        previousSeq,
+      );
+    }
+    return this.get(
+      "SELECT ref, seq FROM messages WHERE thread_id = ? ORDER BY seq ASC LIMIT 1",
+      id,
+    );
+  }
+
+  getCheckpointRange(checkpointOrRef, threadId = null) {
+    const checkpoint =
+      typeof checkpointOrRef === "string"
+        ? this.getCheckpointByRef(checkpointOrRef)
+        : checkpointOrRef;
+    if (!checkpoint) return null;
+    const id = validateThreadId(threadId);
+    if (id && checkpoint.thread_id !== id) return null;
+
+    const first = checkpoint.first_ref
+      ? this.getMessageByRef(checkpoint.first_ref, checkpoint.thread_id)
+      : null;
+    const last = checkpoint.last_ref
+      ? this.getMessageByRef(checkpoint.last_ref, checkpoint.thread_id)
+      : null;
+    const firstSeq = Number(first?.seq || 1);
+    const lastSeq = Number(checkpoint.last_seq || last?.seq || 0);
+    if (!lastSeq || firstSeq > lastSeq) {
+      return {
+        checkpoint,
+        first_seq: null,
+        last_seq: null,
+        messages: 0,
+        bytes: 0,
+        estimated_tokens: 0,
+      };
+    }
+    const aggregate = this.get(
+      `SELECT COUNT(*) AS messages, COALESCE(SUM(LENGTH(content)), 0) AS bytes
+       FROM messages WHERE thread_id = ? AND seq >= ? AND seq <= ?`,
+      checkpoint.thread_id,
+      firstSeq,
+      lastSeq,
+    );
+    const bytes = Number(aggregate?.bytes || 0);
+    return {
+      checkpoint,
+      first_seq: firstSeq,
+      last_seq: lastSeq,
+      messages: Number(aggregate?.messages || 0),
+      bytes,
+      // Byte-based approximation for status output. Exact recall still enforces
+      // the token budget against the original text.
+      estimated_tokens: Math.ceil(bytes / 3),
+    };
+  }
+
+  listCheckpointRanges(threadId, limit = 10) {
+    return this.listCheckpoints(threadId, limit)
+      .map((checkpoint) => this.getCheckpointRange(checkpoint, threadId))
+      .filter(Boolean);
+  }
+
+  checkpointAtSeq(threadId, seq) {
+    const id = validateThreadId(threadId);
+    const value = Number(seq);
+    if (!id || !Number.isFinite(value)) return null;
+    return this.get(
+      `SELECT c.* FROM checkpoints c
+       LEFT JOIN messages first_message
+         ON first_message.ref = c.first_ref AND first_message.thread_id = c.thread_id
+       LEFT JOIN messages last_message
+         ON last_message.ref = c.last_ref AND last_message.thread_id = c.thread_id
+       WHERE c.thread_id = ?
+         AND COALESCE(last_message.seq, c.last_seq, 0) >= ?
+         AND COALESCE(first_message.seq, 1) <= ?
+       ORDER BY COALESCE(last_message.seq, c.last_seq, 0) ASC
+       LIMIT 1`,
+      id,
+      value,
+      value,
+    ) || null;
+  }
+
+  findToolPairs(rows, threadId) {
+    const id = validateThreadId(threadId);
+    const source = (Array.isArray(rows) ? rows : []).filter(
+      (row) =>
+        row &&
+        (!id || row.thread_id === id) &&
+        row.item_id &&
+        (row.kind === "tool_call" || row.kind === "tool_output"),
+    );
+    if (!id || source.length === 0) return new Map();
+    const itemIds = [...new Set(source.map((row) => String(row.item_id)))].slice(0, 200);
+    if (itemIds.length === 0) return new Map();
+    const candidates = this.all(
+      `SELECT * FROM messages
+       WHERE thread_id = ?
+         AND item_id IN (${placeholders(itemIds.length)})
+         AND kind IN ('tool_call', 'tool_output')
+       ORDER BY seq ASC`,
+      id,
+      ...itemIds,
+    );
+    const byItem = new Map();
+    for (const candidate of candidates) {
+      const key = String(candidate.item_id);
+      if (!byItem.has(key)) byItem.set(key, []);
+      byItem.get(key).push(candidate);
+    }
+    const pairs = new Map();
+    for (const row of source) {
+      const opposite = (byItem.get(String(row.item_id)) || []).find(
+        (candidate) => candidate.ref !== row.ref && candidate.kind !== row.kind,
+      );
+      if (opposite) pairs.set(row.ref, opposite);
+    }
+    return pairs;
+  }
+
   getCheckpointByRef(ref) {
     const valid = validateRef(ref);
     if (!valid || !valid.startsWith("ckpt_")) return null;

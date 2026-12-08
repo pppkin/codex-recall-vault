@@ -110,7 +110,12 @@ test("PreCompact creates a checkpoint; PostCompact queues one fallback manifest"
     assert.equal(vault.checkpointCount(THREAD_A), 1);
     const checkpoint = vault.latestCheckpoint(THREAD_A);
     assert.match(checkpoint.ref, /^ckpt_\d{6}$/);
+    assert.match(checkpoint.first_ref, /^m\d{6}$/);
+    assert.match(checkpoint.last_ref, /^m\d{6}$/);
+    assert.ok(checkpoint.last_seq > 0);
     assert.match(checkpoint.manifest, /<context_vault_manifest>/);
+    assert.match(checkpoint.manifest, new RegExp(`Checkpoint span: ${checkpoint.ref}`));
+    assert.match(checkpoint.manifest, /"checkpoint_ref"/);
     vault.close();
 
     assert.deepEqual(runHook("PostCompact", hookInput(ctx, { trigger: "auto" }), ctx), {});

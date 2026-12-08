@@ -149,15 +149,13 @@ function latestCompactionSummary(vault, threadId) {
 
 function createCheckpoint(vault, threadId, input = {}) {
   const messages = vault.recentMessages(threadId, 120);
-  const first = vault.get(
-    "SELECT ref, seq FROM messages WHERE thread_id = ? ORDER BY seq ASC LIMIT 1",
-    threadId,
-  );
+  const first = vault.checkpointRangeStart(threadId);
   const last = vault.get(
     "SELECT ref, seq FROM messages WHERE thread_id = ? ORDER BY seq DESC LIMIT 1",
     threadId,
   );
   const checkpointCount = vault.checkpointCount(threadId);
+  const checkpoints = vault.listCheckpoints(threadId, 5);
   const thread = vault.getThread(threadId);
   const placeholder = {
     ref: null,
@@ -166,15 +164,19 @@ function createCheckpoint(vault, threadId, input = {}) {
     created_at: nowIso(),
     message_count: vault.messageCount(threadId),
     summary: null,
+    first_ref: first?.ref || null,
+    last_ref: last?.ref || null,
+    last_seq: last?.seq || null,
   };
   const manifest = buildManifest({
     thread,
     checkpoint: placeholder,
     messages,
     checkpointCount,
+    checkpoints,
     maxTokens: input.maxTokens || 1150,
   });
-  return vault.createCheckpoint({
+  const created = vault.createCheckpoint({
     threadId,
     trigger: input.trigger || "auto",
     reason: input.reason || "pre-compact",
@@ -185,6 +187,16 @@ function createCheckpoint(vault, threadId, input = {}) {
     lastRef: last?.ref || null,
     lastSeq: last?.seq || null,
   });
+  const finalManifest = buildManifest({
+    thread,
+    checkpoint: created,
+    messages,
+    checkpointCount: vault.checkpointCount(threadId),
+    checkpoints,
+    maxTokens: input.maxTokens || 1150,
+  });
+  vault.updateCheckpoint(created.id, { manifest: finalManifest });
+  return vault.get("SELECT * FROM checkpoints WHERE id = ?", created.id);
 }
 
 function refreshCheckpointSummary(vault, checkpoint, threadId) {
@@ -205,6 +217,7 @@ function manifestFor(vault, threadId, checkpoint) {
     checkpoint: refreshed,
     messages,
     checkpointCount: vault.checkpointCount(threadId),
+    checkpoints: vault.listCheckpoints(threadId, 6),
     maxTokens: 1150,
   });
 }

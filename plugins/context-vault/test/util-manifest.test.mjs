@@ -119,6 +119,66 @@ test("manifest includes recovery instructions and stays within its budget", () =
   }
 });
 
+test("manifest is a handoff capsule with ranges, acceptance anchors, and paired tool evidence", () => {
+  const messages = [
+    {
+      role: "user",
+      kind: "message",
+      content: "Acceptance: must preserve /tmp/app/server.mjs and run npm test -- --grep login",
+    },
+    {
+      role: "assistant",
+      kind: "tool_call",
+      item_id: "call-7",
+      content: "tool call: exec\n{\"cmd\":\"npm test -- --grep login\"}",
+    },
+    {
+      role: "tool",
+      kind: "tool_output",
+      item_id: "call-7",
+      content: "tool output: exec\nENOENT /tmp/app/server.mjs",
+    },
+    {
+      role: "assistant",
+      kind: "message",
+      content: "Implemented the loader and verified the focused test.",
+    },
+  ];
+  const manifest = buildManifest({
+    thread: { thread_id: "11111111-1111-4111-8111-111111111111" },
+    checkpoint: {
+      ref: "ckpt_000009",
+      thread_id: "11111111-1111-4111-8111-111111111111",
+      created_at: "2026-01-01T00:00:00.000Z",
+      trigger: "auto",
+      message_count: 42,
+      first_ref: "m000030",
+      last_ref: "m000042",
+      last_seq: 42,
+    },
+    checkpoints: [
+      {
+        ref: "ckpt_000008",
+        first_ref: "m000010",
+        last_ref: "m000029",
+        focus: "API implementation",
+      },
+    ],
+    messages,
+    checkpointCount: 9,
+    maxTokens: 1150,
+  });
+
+  assert.match(manifest, /Checkpoint span: ckpt_000009 m000030\.\.m000042/);
+  assert.match(manifest, /ckpt_000008 m000010\.\.m000029 · API implementation/);
+  assert.match(manifest, /vault_status\(\{"view":"ranges"/);
+  assert.match(manifest, /"checkpoint_ref": "ckpt_000009"/);
+  assert.match(manifest, /Acceptance: must preserve \/tmp\/app\/server\.mjs/);
+  assert.match(manifest, /Paired tool evidence/);
+  assert.match(manifest, /tool call: exec[\s\S]*-> tool output: exec/);
+  assert.match(manifest, /do not repeat completed work/i);
+});
+
 test("startup context is small and names the archive tools", () => {
   const context = buildStartupContext({
     thread: { thread_id: "11111111-1111-4111-8111-111111111111" },

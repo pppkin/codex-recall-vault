@@ -152,13 +152,72 @@ function bulletList(items, maxItems = 4, maxChars = 240) {
     .join("\n");
 }
 
+function checkpointTheme(checkpoint) {
+  const source = String(
+    checkpoint?.focus || checkpoint?.summary || checkpoint?.reason || checkpoint?.trigger || "checkpoint",
+  );
+  const line = source
+    .split(/\r?\n/)
+    .map((value) => value.trim())
+    .find(Boolean);
+  return (line || "checkpoint").slice(0, 150);
+}
+
+function extractAcceptanceAnchors(messages, limit = 6) {
+  const anchors = [];
+  const seen = new Set();
+  const userMessages = (Array.isArray(messages) ? messages : [])
+    .filter((message) => message.role === "user")
+    .slice(-6);
+  const anchorPattern =
+    /(?:accept|criteria|must|should|need|require|goal|todo|fix|implement|verify|test|不要|不能|必须|需要|要求|验收|目标|任务|修复|实现|验证)/i;
+  for (const message of userMessages) {
+    for (const line of String(message.content || "").split(/\r?\n/)) {
+      if (!anchorPattern.test(line)) continue;
+      const hint = cleanHint(line, 220);
+      const key = hint.toLowerCase();
+      if (hint.length < 4 || seen.has(key)) continue;
+      seen.add(key);
+      anchors.push(hint);
+      if (anchors.length >= limit) return anchors;
+    }
+  }
+  return anchors;
+}
+
+function pairedToolEvidence(messages, limit = 4) {
+  const byItem = new Map();
+  for (const message of Array.isArray(messages) ? messages : []) {
+    if (!message.item_id || (message.kind !== "tool_call" && message.kind !== "tool_output")) {
+      continue;
+    }
+    const key = String(message.item_id);
+    if (!byItem.has(key)) byItem.set(key, {});
+    const pair = byItem.get(key);
+    if (message.kind === "tool_call") pair.call = message;
+    if (message.kind === "tool_output") pair.output = message;
+  }
+  const lines = [];
+  for (const pair of byItem.values()) {
+    if (!pair.call || !pair.output) continue;
+    const call = shortBlock(pair.call.content, 150);
+    const output = shortBlock(pair.output.content, 190);
+    lines.push(`${call}\n  -> ${output}`);
+    if (lines.length >= limit) break;
+  }
+  return lines;
+}
+
 export function buildManifest(input = {}) {
   const thread = input.thread || {};
   const checkpoint = input.checkpoint || {};
   const messages = Array.isArray(input.messages) ? input.messages : [];
+  const checkpoints = Array.isArray(input.checkpoints) ? input.checkpoints : [];
   const maxTokens = Math.max(200, Number(input.maxTokens || 1150));
   const threadId = checkpoint.thread_id || thread.thread_id || "unknown";
   const hints = extractSearchHints(messages, 20);
+  const acceptance = extractAcceptanceAnchors(messages, 6);
+  const pairEvidence = pairedToolEvidence(messages, 4);
   const recentUser = messages.filter((message) => message.role === "user").slice(-3);
   const recentAssistant = messages
     .filter((message) => message.role === "assistant" || message.role === "system")
@@ -185,7 +244,21 @@ export function buildManifest(input = {}) {
     if (detailLines.length >= 8) break;
   }
 
-  const head = [
+  const span =
+    checkpoint.first_ref && checkpoint.last_ref
+      ? `${checkpoint.first_ref}..${checkpoint.last_ref}`
+      : null;
+  const recoveryLines = [
+    "Recovery: fetch exact originals before guessing, editing, or re-running completed work.",
+    `- vault_status({"view":"ranges", "thread_id": ${JSON.stringify(threadId)}}) -> checkpoint spans and themes`,
+    checkpoint.ref
+      ? `- vault_recall({"checkpoint_ref": ${JSON.stringify(checkpoint.ref)}, "thread_id": ${JSON.stringify(threadId)}}) -> all exact originals in this span`
+      : `- vault_recall({"start_ref": <m...>, "end_ref": <m...>, "thread_id": ${JSON.stringify(threadId)}}) -> exact range`,
+    `- vault_search({"query": <hint>, "thread_id": ${JSON.stringify(threadId)}}) -> refs, snippets, pair_ref, range_ref`,
+    `- vault_recall({"refs": ["m000123"], "thread_id": ${JSON.stringify(threadId)}}) -> exact text; paired tool counterpart included by default`,
+  ];
+
+  const fullHead = [
     "<context_vault_manifest>",
     `Context was compacted${checkpoint.trigger ? ` (${checkpoint.trigger})` : ""}${
       checkpoint.created_at ? ` at ${checkpoint.created_at}` : ""
@@ -194,14 +267,43 @@ export function buildManifest(input = {}) {
     `Archive: ${checkpoint.message_count || thread.message_count || "?"} messages, ${
       input.checkpointCount ?? "?"
     } checkpoints. Latest checkpoint: ${checkpoint.ref || "none"}.`,
-    "Before guessing or re-running expensive work, retrieve exact originals:",
-    `- vault_search({\"query\": <hint>, \"thread_id\": ${JSON.stringify(threadId)}}) -> refs + exact snippets`,
-    `- vault_recall({\"refs\": [\"m000123\"], \"thread_id\": ${JSON.stringify(
-      threadId,
-    )}}) -> exact original text; oversized results are saved to a file`,
-  ].join("\n");
+    span ? `Checkpoint span: ${checkpoint.ref || "pending"} ${span}.` : null,
+    ...recoveryLines,
+    "Oversized recall is saved to a local file; never paste it wholesale into context.",
+  ].filter((line) => line != null);
+  const compactHead = [
+    "<context_vault_manifest>",
+    `Compacted. Thread: ${threadId}. Latest checkpoint: ${checkpoint.ref || "none"}${span ? ` (${span})` : ""}.`,
+    "Recovery (exact originals):",
+    `- vault_status({"view":"ranges", "thread_id": ${JSON.stringify(threadId)}})`,
+    checkpoint.ref
+      ? `- vault_recall({"checkpoint_ref": ${JSON.stringify(checkpoint.ref)}, "thread_id": ${JSON.stringify(threadId)}})`
+      : `- vault_recall({"start_ref": <m...>, "end_ref": <m...>, "thread_id": ${JSON.stringify(threadId)}})`,
+    `- vault_search({"query": <hint>, "thread_id": ${JSON.stringify(threadId)}})`,
+    `- vault_recall({"refs": ["m000123"], "thread_id": ${JSON.stringify(threadId)}})`,
+    "Paired tool calls/outputs are linked; do not repeat completed work.",
+  ];
+
+  const rangeLines = checkpoints
+    .filter((row) => row && row.ref && row.ref !== checkpoint.ref)
+    .slice(0, 5)
+    .map((row) => {
+      const refs = row.first_ref && row.last_ref ? `${row.first_ref}..${row.last_ref}` : "span unknown";
+      return `- ${row.ref} ${refs} · ${checkpointTheme(row)}`;
+    });
 
   const sections = [];
+  if (rangeLines.length) {
+    sections.push(`Checkpoint ranges (newest first):\n${rangeLines.join("\n")}`);
+  }
+  if (acceptance.length) {
+    sections.push(
+      `User constraints / acceptance anchors:\n${acceptance.map((line) => `- ${line}`).join("\n")}`,
+    );
+  }
+  if (pairEvidence.length) {
+    sections.push(`Paired tool evidence:\n${pairEvidence.map((line) => `- ${line}`).join("\n")}`);
+  }
   if (hints.length) sections.push(`High-signal search hints: ${quoteList(hints)}`);
   if (recentUser.length) {
     sections.push(`Recent user requests:\n${bulletList(recentUser, 3, 260)}`);
@@ -216,17 +318,18 @@ export function buildManifest(input = {}) {
     sections.push(`Compaction summary excerpt:\n${shortBlock(checkpoint.summary, 700)}`);
   }
   sections.push(
-    "Use vault_search before assuming a path, command, error string, or earlier decision is lost. Do not call vault_compact in this turn unless the user asks.",
+    "Use vault_search/vault_recall before assuming a path, command, error string, earlier decision, or completed step is lost. Do not repeat completed work just because the summary omitted it. Do not call vault_compact in this turn unless the user asks.",
   );
 
   const tail = "</context_vault_manifest>";
   const body = sections.join("\n\n");
+  const headText = (maxTokens < 500 ? compactHead : fullHead).join("\n");
   const budget = Math.max(
     16,
-    maxTokens - estimateTokens(head) - estimateTokens(tail) - 24,
+    maxTokens - estimateTokens(headText) - estimateTokens(tail) - 24,
   );
   const trimmed = truncateToTokens(body, budget, "\n…[manifest truncated]");
-  return `${head}\n${trimmed}\n${tail}`;
+  return `${headText}\n${trimmed}\n${tail}`;
 }
 
 export function buildStartupContext(input = {}) {
@@ -244,6 +347,8 @@ export function buildStartupContext(input = {}) {
 export function buildFallbackCheckpoint(vault, threadId, trigger = "unknown") {
   const thread = vault.getThread(threadId);
   const messages = vault.recentMessages(threadId, 80);
+  const first = vault.checkpointRangeStart(threadId);
+  const last = messages[messages.length - 1] || null;
   const checkpoint = {
     ref: null,
     thread_id: threadId,
@@ -251,22 +356,36 @@ export function buildFallbackCheckpoint(vault, threadId, trigger = "unknown") {
     created_at: new Date().toISOString(),
     message_count: vault.messageCount(threadId),
     summary: null,
+    first_ref: first?.ref || null,
+    last_ref: last?.ref || null,
+    last_seq: last?.seq || null,
   };
   const manifest = buildManifest({
     thread,
     checkpoint,
     messages,
     checkpointCount: vault.checkpointCount(threadId),
+    checkpoints: vault.listCheckpoints(threadId, 5),
     maxTokens: 1150,
   });
-  return vault.createCheckpoint({
+  const created = vault.createCheckpoint({
     threadId,
     trigger,
     reason: "fallback checkpoint",
     manifest,
     messageCount: checkpoint.message_count,
-    firstRef: messages[0]?.ref || null,
-    lastRef: messages[messages.length - 1]?.ref || null,
-    lastSeq: messages[messages.length - 1]?.seq || null,
+    firstRef: checkpoint.first_ref,
+    lastRef: checkpoint.last_ref,
+    lastSeq: checkpoint.last_seq,
   });
+  const finalManifest = buildManifest({
+    thread,
+    checkpoint: created,
+    messages,
+    checkpointCount: vault.checkpointCount(threadId),
+    checkpoints: vault.listCheckpoints(threadId, 5),
+    maxTokens: 1150,
+  });
+  vault.updateCheckpoint(created.id, { manifest: finalManifest });
+  return vault.get("SELECT * FROM checkpoints WHERE id = ?", created.id);
 }

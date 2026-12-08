@@ -63,6 +63,14 @@ test("parseLine handles modern response items, metadata, compaction, and bad JSO
 
   assert.equal(parseLine("not json", context).error, "invalid-json");
   assert.equal(parseLine("[]", context).error, "invalid-record");
+
+  const parsedCall = parseLine(JSON.stringify(responseToolCall("fc1", "exec", "{}")), context);
+  const parsedOutput = parseLine(
+    JSON.stringify(responseToolOutput("fo1", "fc1", "tool result")),
+    context,
+  );
+  assert.equal(parsedCall.record.itemId, "fc1");
+  assert.equal(parsedOutput.record.itemId, "fc1");
 });
 
 test("incremental reads preserve partial lines until they are complete", () => {
@@ -192,6 +200,96 @@ test("ref lookup is validated, ordered, and thread-isolated", () => {
     );
     assert.equal(vault.getMessagesByRefs([refs[0]], THREAD_B).length, 0);
     assert.deepEqual(vault.getMessagesByRefs(["m999999"], THREAD_A), []);
+    vault.close();
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("checkpoint spans and inclusive message ranges are resolvable", () => {
+  const dir = tempDir();
+  try {
+    const vault = makeVault(dir);
+    const inserted = seedMessages(vault, THREAD_A, [
+      { content: "range one" },
+      { content: "range two" },
+      { content: "range three" },
+      { content: "range four" },
+      { content: "range five" },
+    ]);
+    const rows = inserted.refs.map((ref) => vault.getMessageByRef(ref, THREAD_A));
+    const first = vault.createCheckpoint({
+      threadId: THREAD_A,
+      trigger: "auto",
+      reason: "first span",
+      manifest: "first checkpoint",
+      messageCount: 5,
+      firstRef: rows[0].ref,
+      lastRef: rows[2].ref,
+      lastSeq: rows[2].seq,
+    });
+    assert.equal(vault.checkpointRangeStart(THREAD_A).seq, rows[3].seq);
+
+    const second = vault.createCheckpoint({
+      threadId: THREAD_A,
+      trigger: "auto",
+      reason: "second span",
+      manifest: "second checkpoint",
+      messageCount: 5,
+      firstRef: rows[3].ref,
+      lastRef: rows[4].ref,
+      lastSeq: rows[4].seq,
+    });
+    const ranges = vault.listCheckpointRanges(THREAD_A);
+    assert.deepEqual(
+      ranges.map((range) => range.checkpoint.ref),
+      [second.ref, first.ref],
+    );
+    assert.equal(ranges[0].messages, 2);
+    assert.equal(ranges[1].messages, 3);
+    assert.equal(ranges[1].first_seq, rows[0].seq);
+    assert.equal(ranges[1].last_seq, rows[2].seq);
+    assert.equal(vault.getCheckpointRange(second.ref, THREAD_B), null);
+    assert.equal(
+      vault.checkpointAtSeq(THREAD_A, rows[3].seq).ref,
+      second.ref,
+    );
+
+    const range = vault.getMessagesBySeqRange(THREAD_A, rows[1].seq, rows[3].seq);
+    assert.deepEqual(
+      range.rows.map((row) => row.content),
+      ["range two", "range three", "range four"],
+    );
+    assert.equal(range.truncated, false);
+    vault.close();
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("tool call and output rows pair by call item id", () => {
+  const dir = tempDir();
+  try {
+    const vault = makeVault(dir);
+    const inserted = seedMessages(vault, THREAD_A, [
+      {
+        kind: "tool_call",
+        role: "assistant",
+        itemId: "call-42",
+        content: "tool call: exec\n{\"cmd\":\"npm test\"}",
+      },
+      {
+        kind: "tool_output",
+        role: "tool",
+        itemId: "call-42",
+        content: "tool output: exec\nENOENT /tmp/app.js",
+      },
+    ]);
+    const rows = vault.getMessagesByRefs(inserted.refs, THREAD_A);
+    const pairs = vault.findToolPairs(rows, THREAD_A);
+    assert.equal(pairs.get(inserted.refs[0]).ref, inserted.refs[1]);
+    assert.equal(pairs.get(inserted.refs[1]).ref, inserted.refs[0]);
+    assert.equal(vault.findToolPairs(rows, THREAD_B).size, 0);
     vault.close();
   } finally {
     cleanup(dir);
