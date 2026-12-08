@@ -1,0 +1,33 @@
+{
+  "name": "context-vault",
+  "version": "0.1.0",
+  "description": "Local exact-memory archive and recall for Codex after context compaction.",
+  "author": {
+    "name": "Codex Context Vault"
+  },
+  "license": "MIT",
+  "keywords": [
+    "context",
+    "compaction",
+    "memory",
+    "search",
+    "sqlite"
+  ],
+  "hooks": "./hooks/codex-hooks.json",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Context Vault",
+    "shortDescription": "Search exact pre-compaction history",
+    "longDescription": "Archives full Codex transcripts locally and provides exact search and recall tools after context compaction. No proxy, MITM, network listener, or remote storage.",
+    "developerName": "Codex Context Vault",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Recover exact details from before compaction"
+    ]
+  }
+}

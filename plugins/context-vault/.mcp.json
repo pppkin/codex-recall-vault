@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "context_vault": {
+      "title": "Context Vault",
+      "command": "node",
+      "args": [
+        "./server/index.mjs"
+      ],
+      "cwd": "."
+    }
+  }
+}

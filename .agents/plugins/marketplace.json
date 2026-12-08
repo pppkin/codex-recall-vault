@@ -1,0 +1,19 @@
+{
+  "name": "codex-context-vault",
+  "interface": {
+    "displayName": "Codex Context Vault"
+  },
+  "plugins": [
+    {
+      "name": "context-vault",
+      "source": {
+        "source": "local",
+        "path": "./plugins/context-vault"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

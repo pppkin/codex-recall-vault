@@ -1,0 +1,28 @@
+# Local data and archives
+.codex/context-vault/
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+vault.sqlite*
+
+# Packaging output
+dist/
+*.tar.gz
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Logs and runtime files
+*.log
+node_modules/
+coverage/
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
