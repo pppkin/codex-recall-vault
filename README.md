@@ -65,14 +65,12 @@ named `codex-vault`. Plugin selectors are always
 ```bash
 git clone git@github.com:pppkin/codex-vault.git
 cd codex-vault
-
-codex plugin marketplace add "$PWD"          # or: codex plugin marketplace add pppkin/codex-vault
-codex plugin add context-vault@codex-context-vault
 ./install.sh
 ```
 
-`./install.sh` performs the same three steps as below, is safe to re-run, and
-finishes with `cli.mjs doctor`. Pass setup options through it:
+`./install.sh` registers the marketplace, installs the plugin, writes the
+profile, and finishes with `cli.mjs doctor`. It is safe to re-run. Pass setup
+options through it:
 
 ```bash
 ./install.sh --limit 120000
@@ -81,7 +79,7 @@ finishes with `cli.mjs doctor`. Pass setup options through it:
 Manual equivalent:
 
 ```bash
-codex plugin marketplace add "$PWD"
+codex plugin marketplace add "$PWD"          # or: codex plugin marketplace add pppkin/codex-vault
 codex plugin add context-vault@codex-context-vault
 node ./plugins/context-vault/server/cli.mjs setup
 ```
