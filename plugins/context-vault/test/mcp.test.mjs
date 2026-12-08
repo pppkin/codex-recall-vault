@@ -78,6 +78,55 @@ test("MCP lists exactly the four vault tools", () => {
       list.map((tool) => tool.name).sort(),
       ["vault_compact", "vault_recall", "vault_search", "vault_status"],
     );
+    const byName = Object.fromEntries(list.map((tool) => [tool.name, tool]));
+    for (const name of ["vault_status", "vault_search"]) {
+      assert.deepEqual(byName[name].annotations, {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      });
+    }
+    for (const name of ["vault_recall", "vault_compact"]) {
+      assert.deepEqual(byName[name].annotations, {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      });
+    }
+    assert.equal(byName.vault_recall.inputSchema.properties.mode, undefined);
+  } finally {
+    cleanup(ctx.root);
+  }
+});
+
+test("debug timing separates ingest and SQLite work and marks approval as unobservable", () => {
+  const ctx = setup();
+  try {
+    const messages = mcpSession(
+      [call(1, "vault_search", { query: "ENOENT" }, { threadId: THREAD_A })],
+      { ...ctx, env: { CONTEXT_VAULT_DEBUG_TIMING: "1" } },
+    );
+    const result = responseFor(messages, 1).result;
+    assert.equal(typeof result.structuredContent.timings.ensure_ingest_ms, "number");
+    assert.equal(typeof result.structuredContent.timings.sqlite_search_ms, "number");
+    assert.equal(result.structuredContent.timings.approval_wait_ms, null);
+    assert.match(result.structuredContent.timings.approval_wait_note, /client-side/);
+    assert.match(result.content[0].text, /approval_wait=not observable/);
+  } finally {
+    cleanup(ctx.root);
+  }
+});
+
+test("timings stay gated unless CONTEXT_VAULT_DEBUG_TIMING is enabled", () => {
+  const ctx = setup();
+  try {
+    const messages = mcpSession(
+      [call(1, "vault_search", { query: "ENOENT" }, { threadId: THREAD_A })],
+      ctx,
+    );
+    const result = responseFor(messages, 1).result;
+    assert.equal(result.structuredContent.timings, undefined);
+    assert.doesNotMatch(result.content[0].text, /timings:/);
   } finally {
     cleanup(ctx.root);
   }

@@ -25,12 +25,18 @@ import {
 
 const VERSION = "0.1.0";
 const MAX_RECALL_TOKENS = 12_000;
+const DEBUG_TIMING = /^(1|true|yes|on)$/i.test(process.env.CONTEXT_VAULT_DEBUG_TIMING || "");
 
 const TOOLS = [
   {
     name: "vault_status",
     description:
       "Show the local Context Vault archive and compaction status for a thread. Use after compaction or when exact history may be missing.",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -43,6 +49,11 @@ const TOOLS = [
     name: "vault_search",
     description:
       "Search exact archived messages, tool calls, tool output and compaction checkpoints by keyword or path. Returns short refs and snippets; use vault_recall for full originals.",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -68,6 +79,11 @@ const TOOLS = [
     name: "vault_recall",
     description:
       "Fetch exact original archived text by refs (m000123 / ckpt_000001) or by a search query. Oversized results are written to a local file and returned as a path plus preview, never dumped wholesale into context.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -79,7 +95,6 @@ const TOOLS = [
         query: { type: "string", description: "If refs are omitted, search and recall the best matches." },
         thread_id: { type: "string", description: "Optional thread id." },
         max_tokens: { type: "integer", minimum: 200, maximum: MAX_RECALL_TOKENS, default: 4000 },
-        mode: { type: "string", enum: ["exact", "context"], default: "exact" },
       },
       additionalProperties: false,
     },
@@ -88,6 +103,11 @@ const TOOLS = [
     name: "vault_compact",
     description:
       "Create a checkpoint of the current thread and, unless apply=false, queue Codex native compaction for the end of this turn. Does not block the current turn.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -102,10 +122,46 @@ const TOOLS = [
   },
 ];
 
-function toolResult(text, structuredContent = null, isError = false) {
+function startTimer() {
+  return process.hrtime.bigint();
+}
+
+function elapsedMs(start) {
+  return Math.round(Number(process.hrtime.bigint() - start) / 10_000) / 100;
+}
+
+function formatTimings(timings) {
+  const parts = Object.entries(timings)
+    .filter(([, value]) => typeof value === "number")
+    .map(([key, value]) => `${key}=${value}ms`);
+  parts.push("approval_wait=not observable by the MCP server");
+  return parts.join(" ");
+}
+
+function finalizeTimings(timings) {
+  const result = {
+    ...timings,
+    approval_wait_ms: null,
+    approval_wait_note: "client-side; not observable by the MCP server",
+  };
+  if (DEBUG_TIMING) {
+    process.stderr.write(`context-vault timing ${JSON.stringify(result)}\n`);
+  }
+  return result;
+}
+
+function toolResult(text, structuredContent = null, isError = false, timings = null) {
+  const debugTimings = DEBUG_TIMING && timings ? finalizeTimings(timings) : null;
   return {
-    content: [{ type: "text", text: String(text) }],
-    ...(structuredContent == null ? {} : { structuredContent }),
+    content: [
+      {
+        type: "text",
+        text: `${String(text)}${debugTimings ? `\n\ntimings: ${formatTimings(debugTimings)}` : ""}`,
+      },
+    ],
+    ...(structuredContent == null
+      ? {}
+      : { structuredContent: debugTimings ? { ...structuredContent, timings: debugTimings } : structuredContent }),
     isError,
   };
 }
@@ -277,10 +333,16 @@ function previewText(text, headChars = 2200, tailChars = 1400) {
 
 async function handleTool(vault, name, args, meta) {
   if (name === "vault_status") {
+    const totalStart = startTimer();
+    const timings = {};
     const requested = validateThreadId(args?.thread_id);
     const threadId = threadOrRecent(vault, requested);
+    const ingestStart = startTimer();
     if (threadId) ensureIngest(vault, threadId, { maxLines: 10000, timeBudgetMs: 3000 });
+    timings.ensure_ingest_ms = elapsedMs(ingestStart);
+    const statsStart = startTimer();
     const stats = vault.stats(threadId);
+    timings.sqlite_stats_ms = elapsedMs(statsStart);
     const payload = {
       thread_id: threadId,
       thread: stats.thread,
@@ -322,21 +384,29 @@ async function handleTool(vault, name, args, meta) {
         lines.push(`- ${thread.thread_id} ${thread.transcript_path || ""}`);
       }
     }
-    return toolResult(lines.join("\n"), payload);
+    timings.total_ms = elapsedMs(totalStart);
+    return toolResult(lines.join("\n"), payload, false, timings);
   }
 
   if (name === "vault_search") {
+    const totalStart = startTimer();
+    const timings = {};
     const query = validateQuery(args?.query, 500);
     if (!query) return errorResult("query must be a non-empty string of at most 500 characters");
     const explicit = resolveThreadId({ _meta: meta }, args);
     const threadId = threadOrRecent(vault, explicit);
+    const ingestStart = startTimer();
     if (threadId) ensureIngest(vault, threadId);
+    timings.ensure_ingest_ms = elapsedMs(ingestStart);
     const limit = clampInt(args?.limit, 1, 50, 10);
     const roles = normalizeEnumArray(args?.roles, ROLE_VALUES);
     const kinds = normalizeEnumArray(args?.kinds, KIND_VALUES);
+    const searchStart = startTimer();
     const results = vault.searchMessages(query, { threadId, limit, roles, kinds });
     const checkpoints = vault.searchCheckpoints(query, { threadId, limit: Math.min(5, limit) });
+    timings.sqlite_search_ms = elapsedMs(searchStart);
     const text = formatSearchResults(results, checkpoints, query, threadId);
+    timings.total_ms = elapsedMs(totalStart);
     return toolResult(text, {
       query,
       thread_id: threadId,
@@ -359,26 +429,33 @@ async function handleTool(vault, name, args, meta) {
         manifest: truncateToTokens(row.manifest, 300),
         summary: row.summary ? truncateToTokens(row.summary, 200) : null,
       })),
-    });
+    }, false, timings);
   }
 
   if (name === "vault_recall") {
+    const totalStart = startTimer();
+    const timings = {};
     const explicit = resolveThreadId({ _meta: meta }, args);
     const threadId = threadOrRecent(vault, explicit);
+    const ingestStart = startTimer();
     if (threadId) ensureIngest(vault, threadId);
+    timings.ensure_ingest_ms = elapsedMs(ingestStart);
     const maxTokens = clampInt(args?.max_tokens, 200, MAX_RECALL_TOKENS, 4000);
     let refs = Array.isArray(args?.refs) ? args.refs : [];
     refs = refs.map(validateRef).filter(Boolean);
     if (refs.length === 0 && args?.query) {
       const query = validateQuery(args.query, 500);
       if (!query) return errorResult("query must be a non-empty string of at most 500 characters");
+      const searchStart = startTimer();
       const matches = vault.searchMessages(query, { threadId, limit: 8 });
+      timings.sqlite_search_ms = elapsedMs(searchStart);
       refs = matches.map((row) => row.ref);
     }
     refs = [...new Set(refs)].slice(0, 50);
     if (refs.length === 0) {
       return errorResult("provide refs returned by vault_search, or a query with at least one match");
     }
+    const lookupStart = startTimer();
     const messageRows = vault.getMessagesByRefs(
       refs.filter((ref) => ref.startsWith("m")),
       threadId,
@@ -388,6 +465,7 @@ async function handleTool(vault, name, args, meta) {
       .map((ref) => vault.getCheckpointByRef(ref))
       .filter(Boolean)
       .filter((row) => !threadId || row.thread_id === threadId);
+    timings.sqlite_recall_ms = elapsedMs(lookupStart);
     const blocks = [];
     const foundRefs = new Set();
     for (const ref of refs) {
@@ -424,19 +502,28 @@ async function handleTool(vault, name, args, meta) {
     const full = `${header}${blocks.join("\n\n")}\n`;
     const tokens = estimateTokens(full);
     if (tokens <= maxTokens) {
-      return toolResult(full, {
-        thread_id: threadId,
-        refs,
-        missing,
-        tokens,
-        file: null,
-      });
+      timings.recall_file_ms = 0;
+      timings.total_ms = elapsedMs(totalStart);
+      return toolResult(
+        full,
+        {
+          thread_id: threadId,
+          refs,
+          missing,
+          tokens,
+          file: null,
+        },
+        false,
+        timings,
+      );
     }
+    const fileStart = startTimer();
     const written = writeRecallFile(vault, full, {
       thread_id: threadId,
       refs,
       missing,
     });
+    timings.recall_file_ms = elapsedMs(fileStart);
     const text = [
       `# Context Vault recall saved to file`,
       `The requested originals are ${formatBytes(written.bytes)} (~${written.tokens} tokens), over the ${maxTokens}-token inline budget. Read the file when needed; do not paste it wholesale into context.`,
@@ -452,29 +539,41 @@ async function handleTool(vault, name, args, meta) {
     ]
       .filter((line) => line != null)
       .join("\n");
-    return toolResult(text, {
-      thread_id: threadId,
-      refs,
-      missing,
-      tokens: written.tokens,
-      bytes: written.bytes,
-      file: written.file,
-      inline_budget_tokens: maxTokens,
-    });
+    timings.total_ms = elapsedMs(totalStart);
+    return toolResult(
+      text,
+      {
+        thread_id: threadId,
+        refs,
+        missing,
+        tokens: written.tokens,
+        bytes: written.bytes,
+        file: written.file,
+        inline_budget_tokens: maxTokens,
+      },
+      false,
+      timings,
+    );
   }
 
   if (name === "vault_compact") {
+    const totalStart = startTimer();
+    const timings = {};
     const explicit = resolveThreadId({ _meta: meta }, args);
     const threadId = threadOrRecent(vault, explicit);
     if (!threadId) return errorResult("no active thread; pass thread_id explicitly");
     const reason = String(args?.reason || "").trim().slice(0, 500) || "manual compaction";
     const focus = String(args?.focus || "").trim().slice(0, 1000) || null;
+    const ingestStart = startTimer();
     ensureIngest(vault, threadId, { maxLines: 20000, timeBudgetMs: 5000 });
+    timings.ensure_ingest_ms = elapsedMs(ingestStart);
+    const checkpointStart = startTimer();
     const checkpoint = createCheckpoint(vault, threadId, {
       trigger: "manual",
       reason,
       focus,
     });
+    timings.checkpoint_ms = elapsedMs(checkpointStart);
     const apply = args?.apply !== false;
     let queue = null;
     if (apply) {
@@ -502,18 +601,24 @@ async function handleTool(vault, name, args, meta) {
       }`,
       "The current turn is not blocked. The compaction summary is lossy, but the exact originals remain in the archive.",
     ];
-    return toolResult(lines.join("\n"), {
-      thread_id: threadId,
-      checkpoint_ref: checkpoint.ref,
-      queue: queue
-        ? {
-            id: queue.id,
-            status: queue.status,
-            requested_at: queue.requested_at,
-          }
-        : null,
-      apply,
-    });
+    timings.total_ms = elapsedMs(totalStart);
+    return toolResult(
+      lines.join("\n"),
+      {
+        thread_id: threadId,
+        checkpoint_ref: checkpoint.ref,
+        queue: queue
+          ? {
+              id: queue.id,
+              status: queue.status,
+              requested_at: queue.requested_at,
+            }
+          : null,
+        apply,
+      },
+      false,
+      timings,
+    );
   }
 
   return errorResult(`unknown tool: ${name}`);

@@ -68,13 +68,37 @@ cd codex-vault
 ./install.sh
 ```
 
-`./install.sh` registers the marketplace, installs the plugin, writes the
-profile, and finishes with `cli.mjs doctor`. It is safe to re-run. Pass setup
-options through it:
+`./install.sh` reads Codex's JSON output (not the human-readable plugin table),
+installs or refreshes the plugin cache, writes the dedicated profile, and
+finishes with `cli.mjs doctor --installed`. It is safe to re-run.
+
+Useful options:
 
 ```bash
-./install.sh --limit 120000
+./install.sh --limit 120000          # change the compaction threshold
+./install.sh --local                # force this checkout as the marketplace source
+./install.sh --update               # refresh the configured source and reinstall
+./install.sh --allow-read-tools     # opt in to approval-free vault_search/vault_recall
 ```
+
+Source selection is explicit:
+
+- If the marketplace is not configured, `./install.sh` adds this checkout as a
+  local marketplace.
+- If it is already a local marketplace pointing at this checkout, the script
+  refreshes the plugin cache from this checkout.
+- If it is a Git marketplace, the default and `--update` run
+  `codex plugin marketplace upgrade codex-context-vault` before reinstalling.
+  Pass `--local` if you want to replace the Git source with this checkout.
+- If it points at a different local checkout, the script stops and tells you to
+  use `--local` or `--update`; it does not silently switch sources.
+
+While developing this checkout, use `./install.sh --local`. Without `--local`,
+a Git marketplace is refreshed from its remote and will not pick up uncommitted
+or unpushed working-tree changes.
+
+The script always removes and re-adds the plugin so Codex actually recopies the
+artifact. Re-running it is idempotent.
 
 Manual equivalent:
 
@@ -84,9 +108,14 @@ codex plugin add context-vault@codex-context-vault
 node ./plugins/context-vault/server/cli.mjs setup
 ```
 
+For a manual refresh, use `codex plugin remove context-vault@codex-context-vault`
+before `codex plugin add ...`. `codex plugin add` alone is not a reliable
+cache-refresh operation across all Codex marketplace types.
+
 `setup` must run from a checkout, because the generated profile references
 `compact-prompt.md` by absolute path. It creates a dedicated profile and does
-**not** modify your main `~/.codex/config.toml`:
+not write Context Vault profile or per-tool settings to your main
+`~/.codex/config.toml`:
 
 - `~/.codex/context-vault.config.toml`
 - `~/.codex/context-vault/compact-prompt.md`
@@ -113,9 +142,47 @@ Open `/hooks` in Codex, review the Context Vault hook commands, and trust them. 
 Check `/mcp`; it should list `vault_status`, `vault_search`, `vault_recall`,
 and `vault_compact`.
 
+### Per-tool approval (optional)
+
+Codex may ask for approval before each MCP call. The tools publish annotations:
+`vault_status` and `vault_search` are read-only; `vault_recall` can write a
+recall file; `vault_compact` is never marked read-only. If you want to skip the
+prompt for the two read-oriented recall tools, opt in explicitly:
+
+```bash
+./install.sh --allow-read-tools
+```
+
+That writes this block into the dedicated profile only:
+
+```toml
+[plugins."context-vault@codex-context-vault".mcp_servers.context_vault.tools.vault_search]
+approval_mode = "approve"
+
+[plugins."context-vault@codex-context-vault".mcp_servers.context_vault.tools.vault_recall]
+approval_mode = "approve"
+```
+
+You can copy the same block into `~/.codex/context-vault.config.toml` manually.
+The installer does not write profile or per-tool settings to
+`~/.codex/config.toml`; Codex itself may record marketplace/plugin registration
+there during `codex plugin add`. If you put the approval block in the main config
+yourself, that is an explicit choice. `vault_compact` intentionally keeps the
+normal approval prompt.
+
 ### Update
 
-For a Git marketplace:
+From a checkout, the shortest reliable update is:
+
+```bash
+git pull --ff-only
+./install.sh --update
+```
+
+For a Git marketplace, `--update` upgrades the Git snapshot first. Use
+`./install.sh --local` to switch the marketplace to the current checkout.
+
+Manual equivalent for a Git marketplace:
 
 ```bash
 codex plugin marketplace upgrade codex-context-vault
@@ -123,12 +190,21 @@ codex plugin remove context-vault@codex-context-vault
 codex plugin add context-vault@codex-context-vault
 ```
 
-For a local checkout, run `git pull --ff-only` first, then the same
-remove/add pair (or re-run `./install.sh`).
-
 Codex may keep the previous plugin cache. The remove/add pair is what refreshes
-it; verify that `~/.codex/plugins/cache/.../server/` matches the checkout before
-testing. Re-check `/hooks` if the hook commands changed.
+it. The real installed artifact is at:
+
+```text
+~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/
+```
+
+For example, 0.1.0 installs to
+`~/.codex/plugins/cache/codex-context-vault/context-vault/0.1.0/`.
+The Git marketplace staging checkout is
+`~/.codex/.tmp/marketplaces/codex-context-vault/`, and
+`codex plugin list --json` reports that staging path in `source.path`; it is not
+the cache path. Use `codex mcp get context_vault --json` to see the actual
+`transport.cwd`, or run `cli.mjs doctor --installed` to compare the cache with
+this checkout. Re-check `/hooks` if the hook commands changed.
 
 ### Uninstall
 
@@ -156,6 +232,8 @@ plugins/context-vault/                the plugin
   hooks/codex-hooks.json              Codex lifecycle hooks
   prompts/compact-prompt.md           compaction prompt used by the profile
   server/                             Node 24 runtime (MCP, hooks, bridge, CLI)
+    install.mjs                       Codex JSON-driven install/refresh flow
+    plugin-state.mjs                  marketplace/cache/profile inspection helpers
   skills/context-vault/SKILL.md       model guidance for the four tools
   test/                               node --test suite and fixtures
 install.sh                            install helper (idempotent)
@@ -165,13 +243,22 @@ install.sh                            install helper (idempotent)
 
 ```bash
 node ./plugins/context-vault/server/cli.mjs doctor
+node ./plugins/context-vault/server/cli.mjs doctor --installed --json
 node ./plugins/context-vault/server/cli.mjs ingest --all
 node ./plugins/context-vault/server/cli.mjs search "ENOENT" --thread <thread-id>
 node ./plugins/context-vault/server/cli.mjs recall m000123 --thread <thread-id>
 node ./plugins/context-vault/server/cli.mjs stats --thread <thread-id>
 ```
 
-`doctor` checks Node, SQLite/FTS5, the data directory, Codex, the app-server socket, and the profile. `search`, `recall`, and `stats` work without the MCP server, which makes debugging easier.
+`doctor` checks Node, SQLite/FTS5, the data directory, Codex, the app-server
+socket, the dedicated profile, its threshold, and whether the main config
+contains Context Vault registration or explicit settings. `doctor --installed`
+additionally locates the actual cached artifact through Codex JSON (falling back
+to the cache directory) and compares its version and file hashes with this
+checkout. It reports the profile path, threshold, and the `codex -p <profile>`
+command to use. The dedicated threshold applies only to sessions started with
+that command; it is not written into the main config. `search`, `recall`, and
+`stats` work without the MCP server, which makes debugging easier.
 
 ## MCP tools
 
@@ -183,6 +270,12 @@ node ./plugins/context-vault/server/cli.mjs stats --thread <thread-id>
 | `vault_compact` | Create a checkpoint and queue native compaction after the current turn |
 
 Recall defaults to 4,000 estimated tokens with a hard cap of 12,000. Larger results are saved under `~/.codex/context-vault/recall/` with mode `0600`, and the tool returns a path plus a short preview.
+
+Set `CONTEXT_VAULT_DEBUG_TIMING=1` to include per-call timings in the text and
+structured result and to log them to stderr. The server measures `ensure_ingest`,
+SQLite search/recall, checkpoint creation, and recall-file writes. Approval wait
+is client-side before the MCP request reaches the server, so it is reported as
+`approval_wait_ms: null` rather than guessed.
 
 ## Data and privacy
 
@@ -236,6 +329,7 @@ Do not assume a lower threshold saves tokens. Compaction itself sends the whole 
 | `CONTEXT_VAULT_RETRY_MS` | Comma-separated retry delays, e.g. `1000,3000,7000` |
 | `CONTEXT_VAULT_COMPACT_TIMEOUT_MS` | Compaction request timeout |
 | `CONTEXT_VAULT_INIT_TIMEOUT_MS` | App-server initialize timeout |
+| `CONTEXT_VAULT_DEBUG_TIMING=1` | Include per-call ingest/search/recall timings in results and stderr logs |
 
 ## Development
 
