@@ -197,8 +197,8 @@ it. The real installed artifact is at:
 ~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/
 ```
 
-For example, 0.1.0 installs to
-`~/.codex/plugins/cache/codex-context-vault/context-vault/0.1.0/`.
+For example, 0.2.0 installs to
+`~/.codex/plugins/cache/codex-context-vault/context-vault/0.2.0/`.
 The Git marketplace staging checkout is
 `~/.codex/.tmp/marketplaces/codex-context-vault/`, and
 `codex plugin list --json` reports that staging path in `source.path`; it is not

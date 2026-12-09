@@ -1,6 +1,6 @@
 {
   "name": "context-vault",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local exact-memory archive and recall for Codex after context compaction.",
   "author": {
     "name": "Codex Context Vault"

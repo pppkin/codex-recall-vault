@@ -5,7 +5,7 @@ import net from "node:net";
 import { appServerSocket } from "./paths.mjs";
 import { FrameDecoder, encodeFrame, websocketAccept } from "./ws.mjs";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 export class BridgeError extends Error {
   constructor(message, options = {}) {

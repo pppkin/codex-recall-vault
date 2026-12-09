@@ -23,7 +23,7 @@ import {
   clampInt,
 } from "./util.mjs";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const MAX_RECALL_TOKENS = 12_000;
 const DEBUG_TIMING = /^(1|true|yes|on)$/i.test(process.env.CONTEXT_VAULT_DEBUG_TIMING || "");
 
