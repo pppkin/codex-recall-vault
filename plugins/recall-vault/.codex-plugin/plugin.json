@@ -1,9 +1,9 @@
 {
-  "name": "context-vault",
+  "name": "recall-vault",
   "version": "0.2.0",
   "description": "Local exact-memory archive and recall for Codex after context compaction.",
   "author": {
-    "name": "Codex Context Vault"
+    "name": "Codex Recall Vault"
   },
   "license": "MIT",
   "keywords": [
@@ -17,10 +17,10 @@
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
-    "displayName": "Context Vault",
+    "displayName": "Recall Vault",
     "shortDescription": "Search exact pre-compaction history",
     "longDescription": "Archives full Codex transcripts locally and provides exact search and recall tools after context compaction. No proxy, MITM, network listener, or remote storage.",
-    "developerName": "Codex Context Vault",
+    "developerName": "Codex Recall Vault",
     "category": "Productivity",
     "capabilities": [
       "Read",

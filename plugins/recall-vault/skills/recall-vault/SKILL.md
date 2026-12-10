@@ -1,11 +1,11 @@
 ---
-name: context-vault
+name: recall-vault
 description: Use when Codex context has been compacted, when exact earlier commands/paths/errors/outputs are missing, or when a long-running task needs precise recall of pre-compaction history without rerunning expensive work.
 ---
 
-# Context Vault
+# Recall Vault
 
-Context Vault keeps a local, exact archive of this thread and exposes it through MCP tools. The built-in compaction summary is lossy; the archive is not.
+Recall Vault keeps a local, exact archive of this thread and exposes it through MCP tools. The built-in compaction summary is lossy; the archive is not.
 
 ## When to use it
 
@@ -14,7 +14,7 @@ Context Vault keeps a local, exact archive of this thread and exposes it through
 - When a search result is promising but the snippet is insufficient, call `vault_recall` with its refs.
 - When the user asks what was done before compaction, search first instead of relying on the summary.
 
-MCP tools may be prefixed by the host, for example `mcp__context_vault__vault_search`.
+MCP tools may be prefixed by the host, for example `mcp__recall_vault__vault_search`.
 
 ## Workflow
 

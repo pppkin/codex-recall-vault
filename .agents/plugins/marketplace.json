@@ -1,14 +1,14 @@
 {
-  "name": "codex-context-vault",
+  "name": "codex-recall-vault",
   "interface": {
-    "displayName": "Codex Context Vault"
+    "displayName": "Codex Recall Vault"
   },
   "plugins": [
     {
-      "name": "context-vault",
+      "name": "recall-vault",
       "source": {
         "source": "local",
-        "path": "./plugins/context-vault"
+        "path": "./plugins/recall-vault"
       },
       "policy": {
         "installation": "AVAILABLE"

@@ -1,10 +1,10 @@
-# Codex Context Vault
+# Codex Recall Vault
 
 A local, no-proxy Codex plugin for **exact recall after context compaction**.
 
-Repository: <https://github.com/pppkin/codex-vault>
+Repository: <https://github.com/pppkin/codex-recall-vault>
 
-Codex compaction keeps the conversation moving but intentionally produces a lossy summary. Context Vault archives the full transcript in local SQLite and gives Codex four MCP tools to inspect the archive, search it, recall exact originals, and request a native compaction checkpoint.
+Codex compaction keeps the conversation moving but intentionally produces a lossy summary. Recall Vault archives the full transcript in local SQLite and gives Codex four MCP tools to inspect the archive, search it, recall exact originals, and request a native compaction checkpoint.
 
 The point is to make a smaller `model_auto_compact_token_limit` practical: compact earlier, then recover only the details that are actually needed instead of carrying the whole transcript forever.
 
@@ -56,15 +56,15 @@ Messages get stable refs such as `m000123`. Checkpoints get refs such as `ckpt_0
 
 ## Install
 
-The marketplace is named `codex-context-vault` even though the repository is
-named `codex-vault`. Plugin selectors are always
-`context-vault@codex-context-vault`.
+The repository and marketplace are both named `codex-recall-vault`. The plugin
+identifier is `recall-vault`, so plugin selectors are
+`recall-vault@codex-recall-vault` and the MCP tool names remain `vault_*`.
 
 ### From GitHub
 
 ```bash
-git clone git@github.com:pppkin/codex-vault.git
-cd codex-vault
+git clone git@github.com:pppkin/codex-recall-vault.git
+cd codex-recall-vault
 ./install.sh
 ```
 
@@ -88,7 +88,7 @@ Source selection is explicit:
 - If it is already a local marketplace pointing at this checkout, the script
   refreshes the plugin cache from this checkout.
 - If it is a Git marketplace, the default and `--update` run
-  `codex plugin marketplace upgrade codex-context-vault` before reinstalling.
+  `codex plugin marketplace upgrade codex-recall-vault` before reinstalling.
   Pass `--local` if you want to replace the Git source with this checkout.
 - If it points at a different local checkout, the script stops and tells you to
   use `--local` or `--update`; it does not silently switch sources.
@@ -103,28 +103,28 @@ artifact. Re-running it is idempotent.
 Manual equivalent:
 
 ```bash
-codex plugin marketplace add "$PWD"          # or: codex plugin marketplace add pppkin/codex-vault
-codex plugin add context-vault@codex-context-vault
-node ./plugins/context-vault/server/cli.mjs setup
+codex plugin marketplace add "$PWD"          # or: codex plugin marketplace add pppkin/codex-recall-vault
+codex plugin add recall-vault@codex-recall-vault
+node ./plugins/recall-vault/server/cli.mjs setup
 ```
 
-For a manual refresh, use `codex plugin remove context-vault@codex-context-vault`
+For a manual refresh, use `codex plugin remove recall-vault@codex-recall-vault`
 before `codex plugin add ...`. `codex plugin add` alone is not a reliable
 cache-refresh operation across all Codex marketplace types.
 
 `setup` must run from a checkout, because the generated profile references
 `compact-prompt.md` by absolute path. It creates a dedicated profile and does
-not write Context Vault profile or per-tool settings to your main
+not write Recall Vault profile or per-tool settings to your main
 `~/.codex/config.toml`:
 
-- `~/.codex/context-vault.config.toml`
-- `~/.codex/context-vault/compact-prompt.md`
+- `~/.codex/recall-vault.config.toml`
+- `~/.codex/recall-vault/compact-prompt.md`
 
 Default profile changes:
 
 ```toml
 model_auto_compact_token_limit = 150000
-experimental_compact_prompt_file = "/home/<you>/.codex/context-vault/compact-prompt.md"
+experimental_compact_prompt_file = "/home/<you>/.codex/recall-vault/compact-prompt.md"
 ```
 
 Use `setup --limit N` to choose another threshold. A value in the 100k-200k range is a reasonable starting point: it leaves working headroom below the point where long-context quality often degrades, without compacting on nearly every long turn. Lower thresholds compact more often; the archive makes recall possible but does not make compaction free. Measure token usage with `vault_status` and `cli.mjs stats` before assuming a lower threshold is a net win.
@@ -134,10 +134,10 @@ Use `setup --limit N` to choose another threshold. A value in the 100k-200k rang
 Start a dedicated session:
 
 ```bash
-codex -p context-vault
+codex -p recall-vault
 ```
 
-Open `/hooks` in Codex, review the Context Vault hook commands, and trust them. Hooks do not run until trusted. Existing hooks from other plugins are left alone.
+Open `/hooks` in Codex, review the Recall Vault hook commands, and trust them. Hooks do not run until trusted. Existing hooks from other plugins are left alone.
 
 Check `/mcp`; it should list `vault_status`, `vault_search`, `vault_recall`,
 and `vault_compact`.
@@ -156,14 +156,14 @@ prompt for the two read-oriented recall tools, opt in explicitly:
 That writes this block into the dedicated profile only:
 
 ```toml
-[plugins."context-vault@codex-context-vault".mcp_servers.context_vault.tools.vault_search]
+[plugins."recall-vault@codex-recall-vault".mcp_servers.recall_vault.tools.vault_search]
 approval_mode = "approve"
 
-[plugins."context-vault@codex-context-vault".mcp_servers.context_vault.tools.vault_recall]
+[plugins."recall-vault@codex-recall-vault".mcp_servers.recall_vault.tools.vault_recall]
 approval_mode = "approve"
 ```
 
-You can copy the same block into `~/.codex/context-vault.config.toml` manually.
+You can copy the same block into `~/.codex/recall-vault.config.toml` manually.
 The installer does not write profile or per-tool settings to
 `~/.codex/config.toml`; Codex itself may record marketplace/plugin registration
 there during `codex plugin add`. If you put the approval block in the main config
@@ -185,9 +185,9 @@ For a Git marketplace, `--update` upgrades the Git snapshot first. Use
 Manual equivalent for a Git marketplace:
 
 ```bash
-codex plugin marketplace upgrade codex-context-vault
-codex plugin remove context-vault@codex-context-vault
-codex plugin add context-vault@codex-context-vault
+codex plugin marketplace upgrade codex-recall-vault
+codex plugin remove recall-vault@codex-recall-vault
+codex plugin add recall-vault@codex-recall-vault
 ```
 
 Codex may keep the previous plugin cache. The remove/add pair is what refreshes
@@ -198,22 +198,22 @@ it. The real installed artifact is at:
 ```
 
 For example, 0.2.0 installs to
-`~/.codex/plugins/cache/codex-context-vault/context-vault/0.2.0/`.
+`~/.codex/plugins/cache/codex-recall-vault/recall-vault/0.2.0/`.
 The Git marketplace staging checkout is
-`~/.codex/.tmp/marketplaces/codex-context-vault/`, and
+`~/.codex/.tmp/marketplaces/codex-recall-vault/`, and
 `codex plugin list --json` reports that staging path in `source.path`; it is not
-the cache path. Use `codex mcp get context_vault --json` to see the actual
+the cache path. Use `codex mcp get recall_vault --json` to see the actual
 `transport.cwd`, or run `cli.mjs doctor --installed` to compare the cache with
 this checkout. Re-check `/hooks` if the hook commands changed.
 
 ### Uninstall
 
 ```bash
-codex plugin remove context-vault@codex-context-vault
-codex plugin marketplace remove codex-context-vault
+codex plugin remove recall-vault@codex-recall-vault
+codex plugin marketplace remove codex-recall-vault
 ```
 
-Archived data in `~/.codex/context-vault/` is deliberately left untouched.
+Archived data in `~/.codex/recall-vault/` is deliberately left untouched.
 Delete that directory manually if you want to remove local history.
 
 ### Offline install
@@ -226,7 +226,7 @@ network access.
 
 ```text
 .agents/plugins/marketplace.json      marketplace definition
-plugins/context-vault/                the plugin
+plugins/recall-vault/                the plugin
   .codex-plugin/plugin.json           plugin manifest
   .mcp.json                           stdio MCP server definition
   hooks/codex-hooks.json              Codex lifecycle hooks
@@ -234,7 +234,7 @@ plugins/context-vault/                the plugin
   server/                             Node 24 runtime (MCP, hooks, bridge, CLI)
     install.mjs                       Codex JSON-driven install/refresh flow
     plugin-state.mjs                  marketplace/cache/profile inspection helpers
-  skills/context-vault/SKILL.md       model guidance for the four tools
+  skills/recall-vault/SKILL.md       model guidance for the four tools
   test/                               node --test suite and fixtures
 install.sh                            install helper (idempotent)
 ```
@@ -242,17 +242,17 @@ install.sh                            install helper (idempotent)
 ## CLI
 
 ```bash
-node ./plugins/context-vault/server/cli.mjs doctor
-node ./plugins/context-vault/server/cli.mjs doctor --installed --json
-node ./plugins/context-vault/server/cli.mjs ingest --all
-node ./plugins/context-vault/server/cli.mjs search "ENOENT" --thread <thread-id>
-node ./plugins/context-vault/server/cli.mjs recall m000123 --thread <thread-id>
-node ./plugins/context-vault/server/cli.mjs stats --thread <thread-id>
+node ./plugins/recall-vault/server/cli.mjs doctor
+node ./plugins/recall-vault/server/cli.mjs doctor --installed --json
+node ./plugins/recall-vault/server/cli.mjs ingest --all
+node ./plugins/recall-vault/server/cli.mjs search "ENOENT" --thread <thread-id>
+node ./plugins/recall-vault/server/cli.mjs recall m000123 --thread <thread-id>
+node ./plugins/recall-vault/server/cli.mjs stats --thread <thread-id>
 ```
 
 `doctor` checks Node, SQLite/FTS5, the data directory, Codex, the app-server
 socket, the dedicated profile, its threshold, and whether the main config
-contains Context Vault registration or explicit settings. `doctor --installed`
+contains Recall Vault registration or explicit settings. `doctor --installed`
 additionally locates the actual cached artifact through Codex JSON (falling back
 to the cache directory) and compares its version and file hashes with this
 checkout. It reports the profile path, threshold, and the `codex -p <profile>`
@@ -269,7 +269,7 @@ that command; it is not written into the main config. `search`, `recall`, and
 | `vault_recall` | Exact originals by ref/query, checkpoint span, or `start_ref`/`end_ref`; paired tool calls/outputs are included by default |
 | `vault_compact` | Create a checkpoint and queue native compaction after the current turn |
 
-Recall defaults to 4,000 estimated tokens with a hard cap of 12,000. Larger results are saved under `~/.codex/context-vault/recall/` with mode `0600`, and the tool returns a path plus a short preview.
+Recall defaults to 4,000 estimated tokens with a hard cap of 12,000. Larger results are saved under `~/.codex/recall-vault/recall/` with mode `0600`, and the tool returns a path plus a short preview.
 
 Checkpoint and range recovery:
 
@@ -288,7 +288,7 @@ Tool calls and outputs are paired by Codex `call_id`/`item_id`. Search exposes
 `pair_ref`; recall includes the missing counterpart by default. Pass
 `include_paired: false` only when one side is needed alone.
 
-Set `CONTEXT_VAULT_DEBUG_TIMING=1` to include per-call timings in the text and
+Set `RECALL_VAULT_DEBUG_TIMING=1` to include per-call timings in the text and
 structured result and to log them to stderr. The server measures `ensure_ingest`,
 SQLite search/recall, checkpoint creation, and recall-file writes. Approval wait
 is client-side before the MCP request reaches the server, so it is reported as
@@ -296,22 +296,22 @@ is client-side before the MCP request reaches the server, so it is reported as
 
 ## Data and privacy
 
-- Default data directory: `~/.codex/context-vault/`
-- Override: `CONTEXT_VAULT_DATA=/path/to/dir`
+- Default data directory: `~/.codex/recall-vault/`
+- Override: `RECALL_VAULT_DATA=/path/to/dir`
 - The default deliberately does not use `PLUGIN_DATA`: hooks, MCP, and the CLI must resolve the same database before and after a plugin-cache reinstall.
 - Directory mode: `0700` where supported
 - Database, recall files, logs: `0600` where supported
 - Raw tool output and transcript excerpts can contain secrets, access tokens, private paths, and personal data
 - Nothing is uploaded, and nothing is deleted automatically
 
-Treat `~/.codex/context-vault/` as sensitive local data. Do not commit it, attach
+Treat `~/.codex/recall-vault/` as sensitive local data. Do not commit it, attach
 it to issues, or copy it to another machine unless you intend to move the whole
 archive. Installing the plugin on a new machine starts with a fresh archive.
 
 Explicit cleanup only:
 
 ```bash
-node ./plugins/context-vault/server/cli.mjs prune --days 30
+node ./plugins/recall-vault/server/cli.mjs prune --days 30
 ```
 
 ## Compaction behavior and fallback
@@ -345,25 +345,25 @@ Do not assume a lower threshold saves tokens. Compaction itself sends the whole 
 
 | Variable | Effect |
 |---|---|
-| `CONTEXT_VAULT_DATA` | Archive directory |
-| `CONTEXT_VAULT_APP_SERVER_SOCKET` | Override the app-server Unix socket |
-| `CONTEXT_VAULT_DISABLE_NATIVE_COMPACT=1` | Disable app-server compaction requests |
-| `CONTEXT_VAULT_DISABLE_WORKER=1` | Disable detached worker startup |
-| `CONTEXT_VAULT_RETRY_MS` | Comma-separated retry delays, e.g. `1000,3000,7000` |
-| `CONTEXT_VAULT_COMPACT_TIMEOUT_MS` | Compaction request timeout |
-| `CONTEXT_VAULT_INIT_TIMEOUT_MS` | App-server initialize timeout |
-| `CONTEXT_VAULT_DEBUG_TIMING=1` | Include per-call ingest/search/recall timings in results and stderr logs |
+| `RECALL_VAULT_DATA` | Archive directory |
+| `RECALL_VAULT_APP_SERVER_SOCKET` | Override the app-server Unix socket |
+| `RECALL_VAULT_DISABLE_NATIVE_COMPACT=1` | Disable app-server compaction requests |
+| `RECALL_VAULT_DISABLE_WORKER=1` | Disable detached worker startup |
+| `RECALL_VAULT_RETRY_MS` | Comma-separated retry delays, e.g. `1000,3000,7000` |
+| `RECALL_VAULT_COMPACT_TIMEOUT_MS` | Compaction request timeout |
+| `RECALL_VAULT_INIT_TIMEOUT_MS` | App-server initialize timeout |
+| `RECALL_VAULT_DEBUG_TIMING=1` | Include per-call ingest/search/recall timings in results and stderr logs |
 
 ## Development
 
 No dependencies or build step are required; the server is plain Node ESM.
 
 ```bash
-node --check plugins/context-vault/server/*.mjs
-node --test plugins/context-vault/test/*.test.mjs
+node --check plugins/recall-vault/server/*.mjs
+node --test plugins/recall-vault/test/*.test.mjs
 ```
 
-Tests use temporary `CODEX_HOME`, `CONTEXT_VAULT_DATA`, and Unix sockets. The bridge tests run a fake WebSocket app-server; they never compact a real thread.
+Tests use temporary `CODEX_HOME`, `RECALL_VAULT_DATA`, and Unix sockets. The bridge tests run a fake WebSocket app-server; they never compact a real thread.
 
 GitHub Actions runs the same checks on Node 24
 (`.github/workflows/test.yml`).

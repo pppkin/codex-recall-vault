@@ -38,7 +38,7 @@ function closePayload() {
 }
 
 export async function compactThread(options = {}) {
-  if (process.env.CONTEXT_VAULT_DISABLE_NATIVE_COMPACT === "1" || options.disabled) {
+  if (process.env.RECALL_VAULT_DISABLE_NATIVE_COMPACT === "1" || options.disabled) {
     return { ok: false, disabled: true, reason: "native compaction disabled by environment" };
   }
   const socketPath = options.socketPath || appServerSocket();
@@ -244,8 +244,8 @@ export async function compactThread(options = {}) {
           "initialize",
           {
             clientInfo: {
-              name: "context-vault",
-              title: "Codex Context Vault",
+              name: "recall-vault",
+              title: "Codex Recall Vault",
               version: VERSION,
             },
             capabilities: { experimentalApi: true },

@@ -5,9 +5,9 @@ import { spawnSync } from "node:child_process";
 
 import { codexHome } from "./paths.mjs";
 
-export const MARKETPLACE = "codex-context-vault";
-export const PLUGIN_NAME = "context-vault";
-export const MCP_NAME = "context_vault";
+export const MARKETPLACE = "codex-recall-vault";
+export const PLUGIN_NAME = "recall-vault";
+export const MCP_NAME = "recall_vault";
 export const PLUGIN_SELECTOR = `${PLUGIN_NAME}@${MARKETPLACE}`;
 
 const IGNORED_NAMES = new Set([".DS_Store", ".git", "node_modules"]);
@@ -218,7 +218,7 @@ export function profileInfo(file) {
     return info;
   }
   info.exists = true;
-  info.hasMarker = text.includes("codex-context-vault profile");
+  info.hasMarker = text.includes("codex-recall-vault profile");
   const threshold = text.match(/^\s*model_auto_compact_token_limit\s*=\s*(\d+)\s*$/m);
   if (threshold) info.threshold = Number(threshold[1]);
   const prompt = text.match(
@@ -239,7 +239,7 @@ export function mainConfigInfo(file) {
     path: file,
     exists: false,
     containsPluginRegistration: false,
-    containsContextVaultSettings: false,
+    containsRecallVaultSettings: false,
   };
   let text;
   try {
@@ -249,11 +249,11 @@ export function mainConfigInfo(file) {
   }
   info.exists = true;
   info.containsPluginRegistration =
-    text.includes('[plugins."context-vault@codex-context-vault"]') ||
-    text.includes("[marketplaces.codex-context-vault]");
-  info.containsContextVaultSettings =
-    /experimental_compact_prompt_file\s*=.*context-vault/.test(text) ||
-    /mcp_servers\.context_vault\.tools/.test(text);
+    text.includes('[plugins."recall-vault@codex-recall-vault"]') ||
+    text.includes("[marketplaces.codex-recall-vault]");
+  info.containsRecallVaultSettings =
+    /experimental_compact_prompt_file\s*=.*recall-vault/.test(text) ||
+    /mcp_servers\.recall_vault\.tools/.test(text);
   return info;
 }
 

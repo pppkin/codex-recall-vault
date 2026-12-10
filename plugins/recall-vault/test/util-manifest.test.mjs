@@ -109,7 +109,7 @@ test("manifest includes recovery instructions and stays within its budget", () =
       checkpointCount: 3,
       maxTokens,
     });
-    assert.match(manifest, /<context_vault_manifest>/);
+    assert.match(manifest, /<recall_vault_manifest>/);
     assert.match(manifest, /vault_search/);
     assert.match(manifest, /vault_recall/);
     assert.ok(

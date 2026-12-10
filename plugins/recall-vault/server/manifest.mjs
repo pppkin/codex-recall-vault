@@ -259,7 +259,7 @@ export function buildManifest(input = {}) {
   ];
 
   const fullHead = [
-    "<context_vault_manifest>",
+    "<recall_vault_manifest>",
     `Context was compacted${checkpoint.trigger ? ` (${checkpoint.trigger})` : ""}${
       checkpoint.created_at ? ` at ${checkpoint.created_at}` : ""
     }. The built-in summary is lossy; exact originals are archived locally.`,
@@ -272,7 +272,7 @@ export function buildManifest(input = {}) {
     "Oversized recall is saved to a local file; never paste it wholesale into context.",
   ].filter((line) => line != null);
   const compactHead = [
-    "<context_vault_manifest>",
+    "<recall_vault_manifest>",
     `Compacted. Thread: ${threadId}. Latest checkpoint: ${checkpoint.ref || "none"}${span ? ` (${span})` : ""}.`,
     "Recovery (exact originals):",
     `- vault_status({"view":"ranges", "thread_id": ${JSON.stringify(threadId)}})`,
@@ -321,7 +321,7 @@ export function buildManifest(input = {}) {
     "Use vault_search/vault_recall before assuming a path, command, error string, earlier decision, or completed step is lost. Do not repeat completed work just because the summary omitted it. Do not call vault_compact in this turn unless the user asks.",
   );
 
-  const tail = "</context_vault_manifest>";
+  const tail = "</recall_vault_manifest>";
   const body = sections.join("\n\n");
   const headText = (maxTokens < 500 ? compactHead : fullHead).join("\n");
   const budget = Math.max(
@@ -336,11 +336,11 @@ export function buildStartupContext(input = {}) {
   const thread = input.thread || {};
   const threadLine = thread.thread_id ? ` Thread: ${thread.thread_id}.` : "";
   return [
-    "<context_vault>",
+    "<recall_vault>",
     `Local exact-memory archive is active.${threadLine}`,
     "Use vault_search({query, thread_id}) to find archived messages, commands, paths and errors; use vault_recall({refs, thread_id}) to fetch exact original text. vault_status() shows archive/compaction stats. Oversized recalls are written to a local file instead of being dumped into context.",
     "After compaction, search the archive before assuming a detail was lost.",
-    "</context_vault>",
+    "</recall_vault>",
   ].join("\n");
 }
 

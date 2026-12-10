@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Install the Context Vault Codex plugin from this checkout.
+# Install the Recall Vault Codex plugin from this checkout.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_DIR="${ROOT}/plugins/context-vault"
+PLUGIN_DIR="${ROOT}/plugins/recall-vault"
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 [ -f "${ROOT}/.agents/plugins/marketplace.json" ] \
-  || die "run this script from a full checkout of codex-vault."
+  || die "run this script from a full checkout of codex-recall-vault."
 [ -f "${PLUGIN_DIR}/.codex-plugin/plugin.json" ] \
   || die "plugin directory is missing: ${PLUGIN_DIR}"
 

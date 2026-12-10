@@ -246,14 +246,14 @@ function pendingManifest(vault, threadId) {
 
 function spawnWorker(vault, queue) {
   if (!queue || queue.status !== "pending") return false;
-  if (process.env.CONTEXT_VAULT_DISABLE_WORKER === "1") return false;
+  if (process.env.RECALL_VAULT_DISABLE_WORKER === "1") return false;
   if (!fs.existsSync(WORKER_PATH)) return false;
   const child = spawn(process.execPath, [WORKER_PATH, String(queue.id)], {
     detached: true,
     stdio: "ignore",
     env: {
       ...process.env,
-      CONTEXT_VAULT_DATA: vault.dataDir,
+      RECALL_VAULT_DATA: vault.dataDir,
     },
   });
   child.unref();
@@ -431,7 +431,7 @@ async function main() {
 }
 
 main().catch((error) => {
-  process.stderr.write(`context-vault hook error: ${error?.message || error}\n`);
+  process.stderr.write(`recall-vault hook error: ${error?.message || error}\n`);
   outputNothing();
   process.exitCode = 0;
 });

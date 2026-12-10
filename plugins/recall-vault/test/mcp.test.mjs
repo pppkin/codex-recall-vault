@@ -72,7 +72,7 @@ test("MCP lists exactly the four vault tools", () => {
       ctx,
     );
     const init = responseFor(messages, 1);
-    assert.equal(init.result.serverInfo.name, "context-vault");
+    assert.equal(init.result.serverInfo.name, "recall-vault");
     const list = responseFor(messages, 2).result.tools;
     assert.deepEqual(
       list.map((tool) => tool.name).sort(),
@@ -109,7 +109,7 @@ test("debug timing separates ingest and SQLite work and marks approval as unobse
   try {
     const messages = mcpSession(
       [call(1, "vault_search", { query: "ENOENT" }, { threadId: THREAD_A })],
-      { ...ctx, env: { CONTEXT_VAULT_DEBUG_TIMING: "1" } },
+      { ...ctx, env: { RECALL_VAULT_DEBUG_TIMING: "1" } },
     );
     const result = responseFor(messages, 1).result;
     assert.equal(typeof result.structuredContent.timings.ensure_ingest_ms, "number");
@@ -122,7 +122,7 @@ test("debug timing separates ingest and SQLite work and marks approval as unobse
   }
 });
 
-test("timings stay gated unless CONTEXT_VAULT_DEBUG_TIMING is enabled", () => {
+test("timings stay gated unless RECALL_VAULT_DEBUG_TIMING is enabled", () => {
   const ctx = setup();
   try {
     const messages = mcpSession(
@@ -366,7 +366,7 @@ test("vault_compact creates a checkpoint and degrades when native compaction is 
           { reason: "disabled bridge", apply: true, thread_id: THREAD_A },
         ),
       ],
-      { ...ctx, env: { CONTEXT_VAULT_DISABLE_NATIVE_COMPACT: "1" } },
+      { ...ctx, env: { RECALL_VAULT_DISABLE_NATIVE_COMPACT: "1" } },
     );
     const manual = responseFor(messages, 1).result;
     assert.equal(manual.isError, false);
@@ -391,7 +391,7 @@ test("vault_status reports archive and bridge state", () => {
   try {
     const messages = mcpSession(
       [call(1, "vault_status", { thread_id: THREAD_A })],
-      { ...ctx, env: { CONTEXT_VAULT_APP_SERVER_SOCKET: path.join(ctx.root, "missing.sock") } },
+      { ...ctx, env: { RECALL_VAULT_APP_SERVER_SOCKET: path.join(ctx.root, "missing.sock") } },
     );
     const result = responseFor(messages, 1).result;
     assert.equal(result.structuredContent.messages, 3);

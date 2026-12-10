@@ -163,7 +163,7 @@ function runDoctor(options) {
 
 function usage() {
   return [
-    "Context Vault installer",
+    "Recall Vault installer",
     "",
     `Usage: ./install.sh [options]`,
     "",
@@ -172,7 +172,7 @@ function usage() {
     "  --update             Refresh the configured source and reinstall the plugin cache",
     "  --allow-read-tools   Write per-tool approval for vault_search/vault_recall into the dedicated profile",
     "  --limit N            Compaction threshold for the dedicated profile (default: 150000)",
-    "  --profile NAME       Dedicated profile name (default: context-vault)",
+    "  --profile NAME       Dedicated profile name (default: recall-vault)",
     "  --json               Print machine-readable install/doctor output",
     "  -h, --help           Show this help",
     "",
@@ -329,12 +329,12 @@ function main() {
 
   const profileName = setupResult
     ? path.basename(setupResult.profile, ".config.toml")
-    : options.profile || "context-vault";
-  const dataDirDisplay = process.env.CONTEXT_VAULT_DATA || path.join(codexHome(), "context-vault");
+    : options.profile || "recall-vault";
+  const dataDirDisplay = process.env.RECALL_VAULT_DATA || path.join(codexHome(), "recall-vault");
   print("");
   print("Installed. Remaining one-time steps in Codex:");
   print(`  1. Start a dedicated session:  codex -p ${profileName}`);
-  print("  2. Run /hooks and trust the Context Vault hooks (they do not run until trusted).");
+  print("  2. Run /hooks and trust the Recall Vault hooks (they do not run until trusted).");
   print(`  3. Check /mcp for vault_status, vault_search, vault_recall, and vault_compact.`);
   print("");
   if (options.allowReadTools) {
@@ -350,7 +350,7 @@ function main() {
     print("Profile/tool settings are not written to the main config; Codex may record plugin registration there.");
   }
   print("");
-  print(`Data lives in ${dataDirDisplay}/ (override with CONTEXT_VAULT_DATA).`);
+  print(`Data lives in ${dataDirDisplay}/ (override with RECALL_VAULT_DATA).`);
   print("Nothing is uploaded.");
   return 0;
 }
@@ -360,7 +360,7 @@ if (process.argv[1] && samePath(process.argv[1], fileURLToPath(import.meta.url))
     const code = main();
     if (code) process.exitCode = code;
   } catch (error) {
-    process.stderr.write(`context-vault install error: ${error?.message || error}\n`);
+    process.stderr.write(`recall-vault install error: ${error?.message || error}\n`);
     process.exitCode = 1;
   }
 }

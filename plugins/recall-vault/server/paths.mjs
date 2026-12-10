@@ -18,7 +18,7 @@ export function codexHome() {
 }
 
 export function resolveDataDir(override) {
-  const raw = override || process.env.CONTEXT_VAULT_DATA || path.join(codexHome(), "context-vault");
+  const raw = override || process.env.RECALL_VAULT_DATA || path.join(codexHome(), "recall-vault");
   return path.resolve(raw);
 }
 
@@ -59,7 +59,7 @@ export function logDir(dataDir) {
   return dir;
 }
 
-export function profilePath(name = "context-vault") {
+export function profilePath(name = "recall-vault") {
   return path.join(codexHome(), `${name}.config.toml`);
 }
 
@@ -69,7 +69,7 @@ export function compactPromptPath(dataDir) {
 
 export function appServerSocket() {
   return (
-    process.env.CONTEXT_VAULT_APP_SERVER_SOCKET ||
+    process.env.RECALL_VAULT_APP_SERVER_SOCKET ||
     path.join(codexHome(), "app-server-control", "app-server-control.sock")
   );
 }

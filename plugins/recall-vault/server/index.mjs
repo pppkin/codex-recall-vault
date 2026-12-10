@@ -25,13 +25,13 @@ import {
 
 const VERSION = "0.2.0";
 const MAX_RECALL_TOKENS = 12_000;
-const DEBUG_TIMING = /^(1|true|yes|on)$/i.test(process.env.CONTEXT_VAULT_DEBUG_TIMING || "");
+const DEBUG_TIMING = /^(1|true|yes|on)$/i.test(process.env.RECALL_VAULT_DEBUG_TIMING || "");
 
 const TOOLS = [
   {
     name: "vault_status",
     description:
-      "Show the local Context Vault archive and compaction status for a thread. Use view=ranges to list checkpoint spans that can be recalled exactly.",
+      "Show the local Recall Vault archive and compaction status for a thread. Use view=ranges to list checkpoint spans that can be recalled exactly.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -169,7 +169,7 @@ function finalizeTimings(timings) {
     approval_wait_note: "client-side; not observable by the MCP server",
   };
   if (DEBUG_TIMING) {
-    process.stderr.write(`context-vault timing ${JSON.stringify(result)}\n`);
+    process.stderr.write(`recall-vault timing ${JSON.stringify(result)}\n`);
   }
   return result;
 }
@@ -191,7 +191,7 @@ function toolResult(text, structuredContent = null, isError = false, timings = n
 }
 
 function errorResult(message) {
-  return toolResult(`Context Vault error: ${message}`, { error: message }, true);
+  return toolResult(`Recall Vault error: ${message}`, { error: message }, true);
 }
 
 function resolveThreadId(params, args) {
@@ -202,7 +202,7 @@ function resolveThreadId(params, args) {
     meta.threadId,
     meta.thread_id,
     process.env.CODEX_THREAD_ID,
-    process.env.CONTEXT_VAULT_THREAD_ID,
+    process.env.RECALL_VAULT_THREAD_ID,
   ];
   for (const candidate of candidates) {
     const id = validateThreadId(candidate);
@@ -240,7 +240,7 @@ function bridgeStatus() {
   return {
     socket,
     socketExists: exists,
-    nativeCompactionDisabled: process.env.CONTEXT_VAULT_DISABLE_NATIVE_COMPACT === "1",
+    nativeCompactionDisabled: process.env.RECALL_VAULT_DISABLE_NATIVE_COMPACT === "1",
   };
 }
 
@@ -284,7 +284,7 @@ function formatRangeLabel(range) {
 function formatSearchResults(results, checkpoints, query, threadId, annotations = {}) {
   const lines = [];
   lines.push(
-    `Context Vault search: ${JSON.stringify(query)}${threadId ? ` in ${threadId}` : " (all threads)"}`,
+    `Recall Vault search: ${JSON.stringify(query)}${threadId ? ` in ${threadId}` : " (all threads)"}`,
   );
   lines.push(`Matches: ${results.length + checkpoints.length}`);
   for (const row of results) {
@@ -461,7 +461,7 @@ async function handleTool(vault, name, args, meta) {
       recentThreads: threadId ? undefined : vault.listThreads(5),
     };
     const lines = [
-      `Context Vault: ${threadId || "no active thread"}`,
+      `Recall Vault: ${threadId || "no active thread"}`,
       `messages: ${payload.messages}`,
       `checkpoints: ${payload.checkpoints}`,
       `compaction summaries: ${payload.compactionMessages}`,
@@ -761,7 +761,7 @@ async function handleTool(vault, name, args, meta) {
         : null,
     ].filter(Boolean);
     const header = [
-      "# Context Vault recall",
+      "# Recall Vault recall",
       `generated: ${nowIso()}`,
       `thread: ${threadId || "all"}`,
       ...selectorLines,
@@ -806,7 +806,7 @@ async function handleTool(vault, name, args, meta) {
     });
     timings.recall_file_ms = elapsedMs(fileStart);
     const text = [
-      `# Context Vault recall saved to file`,
+      `# Recall Vault recall saved to file`,
       `The requested originals are ${formatBytes(written.bytes)} (~${written.tokens} tokens), over the ${maxTokens}-token inline budget. Read the file when needed; do not paste it wholesale into context.`,
       `file: ${written.file}`,
       `thread: ${threadId || "all"}`,
@@ -866,7 +866,7 @@ async function handleTool(vault, name, args, meta) {
     const apply = args?.apply !== false;
     let queue = null;
     if (apply) {
-      if (process.env.CONTEXT_VAULT_DISABLE_NATIVE_COMPACT === "1") {
+      if (process.env.RECALL_VAULT_DISABLE_NATIVE_COMPACT === "1") {
         queue = null;
       } else {
         queue = vault.queueCompact({
@@ -951,7 +951,7 @@ async function main() {
           protocolVersion:
             typeof params.protocolVersion === "string" ? params.protocolVersion : "2025-06-18",
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "context-vault", version: VERSION },
+          serverInfo: { name: "recall-vault", version: VERSION },
           instructions:
             "Local exact-memory archive for Codex. Use vault_search and vault_recall after compaction or before redoing work.",
         });
@@ -991,13 +991,13 @@ async function main() {
       if (!isNotification) replyError(id, -32601, `method not found: ${method}`);
     } catch (error) {
       if (!isNotification) replyError(id, -32603, error?.message || String(error));
-      else process.stderr.write(`context-vault mcp notification error: ${error?.message || error}\n`);
+      else process.stderr.write(`recall-vault mcp notification error: ${error?.message || error}\n`);
     }
   }
   if (vault) vault.close();
 }
 
 main().catch((error) => {
-  process.stderr.write(`context-vault mcp fatal: ${error?.stack || error}\n`);
+  process.stderr.write(`recall-vault mcp fatal: ${error?.stack || error}\n`);
   process.exitCode = 1;
 });

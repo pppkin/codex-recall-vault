@@ -16,6 +16,6 @@ jobs:
         with:
           node-version: 24
       - name: Syntax check
-        run: node --check plugins/context-vault/server/*.mjs
+        run: node --check plugins/recall-vault/server/*.mjs
       - name: Test
-        run: node --test plugins/context-vault/test/*.test.mjs
+        run: node --test plugins/recall-vault/test/*.test.mjs

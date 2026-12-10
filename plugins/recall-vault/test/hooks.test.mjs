@@ -33,7 +33,7 @@ function runHookWithOpenStdin(event, input, ctx) {
         env: {
           ...process.env,
           CODEX_HOME: ctx.codexHome,
-          CONTEXT_VAULT_DATA: ctx.dataDir,
+          RECALL_VAULT_DATA: ctx.dataDir,
         },
         stdio: ["pipe", "pipe", "pipe"],
       },
@@ -113,7 +113,7 @@ test("PreCompact creates a checkpoint; PostCompact queues one fallback manifest"
     assert.match(checkpoint.first_ref, /^m\d{6}$/);
     assert.match(checkpoint.last_ref, /^m\d{6}$/);
     assert.ok(checkpoint.last_seq > 0);
-    assert.match(checkpoint.manifest, /<context_vault_manifest>/);
+    assert.match(checkpoint.manifest, /<recall_vault_manifest>/);
     assert.match(checkpoint.manifest, new RegExp(`Checkpoint span: ${checkpoint.ref}`));
     assert.match(checkpoint.manifest, /"checkpoint_ref"/);
     vault.close();
@@ -126,7 +126,7 @@ test("PreCompact creates a checkpoint; PostCompact queues one fallback manifest"
     vault.close();
 
     const output = runHook("UserPromptSubmit", hookInput(ctx, { prompt: "continue" }), ctx);
-    assert.match(output.hookSpecificOutput.additionalContext, /<context_vault_manifest>/);
+    assert.match(output.hookSpecificOutput.additionalContext, /<recall_vault_manifest>/);
     assert.match(output.hookSpecificOutput.additionalContext, /vault_search/);
     vault = makeVault(ctx.dataDir);
     assert.equal(vault.stateGet(`pending_compact_manifest:${THREAD_A}`), "");
@@ -152,7 +152,7 @@ test("SessionStart(source=compact) consumes the manifest and suppresses a later 
       hookInput(ctx, { source: "compact" }),
       ctx,
     );
-    assert.match(compactStart.hookSpecificOutput.additionalContext, /<context_vault_manifest>/);
+    assert.match(compactStart.hookSpecificOutput.additionalContext, /<recall_vault_manifest>/);
 
     // Some Codex versions can deliver PostCompact after SessionStart. In that
     // order the same manifest must not be injected again at the next prompt.
@@ -181,7 +181,7 @@ test("Stop is a no-op without a queue and never blocks when the worker is disabl
     assert.deepEqual(
       runHook("Stop", hookInput(ctx), {
         ...ctx,
-        env: { CONTEXT_VAULT_DISABLE_WORKER: "1" },
+        env: { RECALL_VAULT_DISABLE_WORKER: "1" },
       }),
       {},
     );
@@ -195,7 +195,7 @@ test("hook failures and unknown events degrade to an empty JSON response", () =>
   try {
     const malformed = runNode(path.join(SERVER_DIR, "hook.mjs"), ["session-start"], {
       input: "{not json\n",
-      env: { CODEX_HOME: ctx.codexHome, CONTEXT_VAULT_DATA: ctx.dataDir },
+      env: { CODEX_HOME: ctx.codexHome, RECALL_VAULT_DATA: ctx.dataDir },
     });
     assert.equal(malformed.status, 0);
     assert.deepEqual(JSON.parse(malformed.stdout.trim()), {});

@@ -1,5 +1,5 @@
 # Local data and archives
-.codex/context-vault/
+.codex/recall-vault/
 *.sqlite
 *.sqlite-journal
 *.sqlite-shm

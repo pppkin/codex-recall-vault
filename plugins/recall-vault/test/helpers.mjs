@@ -14,7 +14,7 @@ export const FIXTURE_DIR = path.join(TEST_DIR, "fixtures");
 export const THREAD_A = "11111111-1111-4111-8111-111111111111";
 export const THREAD_B = "22222222-2222-4222-8222-222222222222";
 
-export function tempDir(prefix = "context-vault-test-") {
+export function tempDir(prefix = "recall-vault-test-") {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
@@ -206,7 +206,7 @@ export function runHook(event, input, options = {}) {
     input: `${JSON.stringify({ hook_event_name: event, ...input })}\n`,
     env: {
       CODEX_HOME: options.codexHome,
-      CONTEXT_VAULT_DATA: options.dataDir,
+      RECALL_VAULT_DATA: options.dataDir,
       ...(options.env || {}),
     },
   });
@@ -228,7 +228,7 @@ export function mcpSession(messages, options = {}) {
     input: `${lines}\n`,
     env: {
       CODEX_HOME: options.codexHome,
-      CONTEXT_VAULT_DATA: options.dataDir,
+      RECALL_VAULT_DATA: options.dataDir,
       ...(options.env || {}),
     },
   });

@@ -13,7 +13,7 @@ import { SERVER_DIR, cleanup, runNode, tempDir } from "./helpers.mjs";
 
 function marketplace(sourceType, source, root = source) {
   return {
-    name: "codex-context-vault",
+    name: "codex-recall-vault",
     root,
     marketplaceSource: { sourceType, source },
   };
@@ -65,7 +65,7 @@ test("marketplace decisions distinguish local checkouts, Git sources, and --loca
     );
     assert.equal(
       decideMarketplaceAction({
-        existing: marketplace("git", "git@github.com:pppkin/codex-vault.git"),
+        existing: marketplace("git", "git@github.com:pppkin/codex-recall-vault.git"),
         root,
         local: false,
         update: false,
@@ -74,7 +74,7 @@ test("marketplace decisions distinguish local checkouts, Git sources, and --loca
     );
     assert.equal(
       decideMarketplaceAction({
-        existing: marketplace("git", "git@github.com:pppkin/codex-vault.git"),
+        existing: marketplace("git", "git@github.com:pppkin/codex-recall-vault.git"),
         root,
         local: true,
         update: false,
@@ -94,7 +94,7 @@ test("installer entrypoint runs through a symlinked path", () => {
     fs.symlinkSync(path.join(SERVER_DIR, "install.mjs"), link);
     const result = runNode(link, ["--help"], { cwd: root });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Context Vault installer/);
+    assert.match(result.stdout, /Recall Vault installer/);
   } finally {
     cleanup(root);
   }
@@ -149,7 +149,7 @@ test("setup --allow-read-tools writes opt-in approvals to the dedicated profile 
     const result = runNode(
       path.join(SERVER_DIR, "cli.mjs"),
       ["setup", "--json", "--allow-read-tools", "--limit", "12345"],
-      { env: { CODEX_HOME: codexHome, CONTEXT_VAULT_DATA: dataDir } },
+      { env: { CODEX_HOME: codexHome, RECALL_VAULT_DATA: dataDir } },
     );
     assert.equal(result.status, 0, result.stderr);
     const payload = JSON.parse(result.stdout);
@@ -180,7 +180,7 @@ test("setup without opt-in leaves approval prompts alone", () => {
     const result = runNode(
       path.join(SERVER_DIR, "cli.mjs"),
       ["setup", "--json"],
-      { env: { CODEX_HOME: codexHome, CONTEXT_VAULT_DATA: dataDir } },
+      { env: { CODEX_HOME: codexHome, RECALL_VAULT_DATA: dataDir } },
     );
     assert.equal(result.status, 0, result.stderr);
     const payload = JSON.parse(result.stdout);

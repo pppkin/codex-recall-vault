@@ -8,7 +8,7 @@ import { logDir } from "./paths.mjs";
 import { nowIso, sleep } from "./util.mjs";
 
 function retryDelays() {
-  const raw = process.env.CONTEXT_VAULT_RETRY_MS;
+  const raw = process.env.RECALL_VAULT_RETRY_MS;
   if (raw) {
     const values = raw
       .split(",")
@@ -55,8 +55,8 @@ async function main() {
       try {
         const result = await compactThread({
           threadId: claimed.thread_id,
-          timeoutMs: Number(process.env.CONTEXT_VAULT_COMPACT_TIMEOUT_MS || 30_000),
-          initializeTimeoutMs: Number(process.env.CONTEXT_VAULT_INIT_TIMEOUT_MS || 15_000),
+          timeoutMs: Number(process.env.RECALL_VAULT_COMPACT_TIMEOUT_MS || 30_000),
+          initializeTimeoutMs: Number(process.env.RECALL_VAULT_INIT_TIMEOUT_MS || 15_000),
         });
         if (result.disabled) {
           vault.finishQueue(queueId, "skipped", result.reason);
@@ -112,6 +112,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  process.stderr.write(`context-vault worker error: ${error?.message || error}\n`);
+  process.stderr.write(`recall-vault worker error: ${error?.message || error}\n`);
   process.exitCode = 0;
 });

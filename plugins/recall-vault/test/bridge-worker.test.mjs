@@ -199,14 +199,14 @@ test("disabled bridge and missing socket never pretend compaction succeeded", as
 
   const ctx = setup();
   try {
-    const previous = process.env.CONTEXT_VAULT_DISABLE_NATIVE_COMPACT;
-    process.env.CONTEXT_VAULT_DISABLE_NATIVE_COMPACT = "1";
+    const previous = process.env.RECALL_VAULT_DISABLE_NATIVE_COMPACT;
+    process.env.RECALL_VAULT_DISABLE_NATIVE_COMPACT = "1";
     try {
       const fromEnv = await compactThread({ threadId: THREAD_A });
       assert.equal(fromEnv.disabled, true);
     } finally {
-      if (previous == null) delete process.env.CONTEXT_VAULT_DISABLE_NATIVE_COMPACT;
-      else process.env.CONTEXT_VAULT_DISABLE_NATIVE_COMPACT = previous;
+      if (previous == null) delete process.env.RECALL_VAULT_DISABLE_NATIVE_COMPACT;
+      else process.env.RECALL_VAULT_DISABLE_NATIVE_COMPACT = previous;
     }
     await assert.rejects(
       compactThread({
@@ -226,12 +226,12 @@ test("disabled bridge and missing socket never pretend compaction succeeded", as
 
 function workerEnv(ctx, extra = {}) {
   return {
-    CONTEXT_VAULT_DATA: ctx.dataDir,
+    RECALL_VAULT_DATA: ctx.dataDir,
     CODEX_HOME: ctx.codexHome,
-    CONTEXT_VAULT_APP_SERVER_SOCKET: path.join(ctx.root, "fake.sock"),
-    CONTEXT_VAULT_RETRY_MS: "0,0",
-    CONTEXT_VAULT_COMPACT_TIMEOUT_MS: "2000",
-    CONTEXT_VAULT_INIT_TIMEOUT_MS: "2000",
+    RECALL_VAULT_APP_SERVER_SOCKET: path.join(ctx.root, "fake.sock"),
+    RECALL_VAULT_RETRY_MS: "0,0",
+    RECALL_VAULT_COMPACT_TIMEOUT_MS: "2000",
+    RECALL_VAULT_INIT_TIMEOUT_MS: "2000",
     ...extra,
   };
 }
@@ -244,7 +244,7 @@ test("worker claims a queue and records started after a successful bridge reques
     serverInfo = await startFakeServer(ctx.root, { FAKE_CODEX_LOG: ctx.log });
     const result = runNode(WORKER_PATH, [String(queue.id)], {
       env: workerEnv(ctx, {
-        CONTEXT_VAULT_APP_SERVER_SOCKET: serverInfo.socketPath,
+        RECALL_VAULT_APP_SERVER_SOCKET: serverInfo.socketPath,
         FAKE_CODEX_LOG: ctx.log,
       }),
     });
@@ -277,7 +277,7 @@ test("worker retries a busy app-server and then succeeds", async () => {
     });
     const result = runNode(WORKER_PATH, [String(queue.id)], {
       env: workerEnv(ctx, {
-        CONTEXT_VAULT_APP_SERVER_SOCKET: serverInfo.socketPath,
+        RECALL_VAULT_APP_SERVER_SOCKET: serverInfo.socketPath,
         FAKE_CODEX_LOG: ctx.log,
       }),
     });
@@ -306,7 +306,7 @@ test("worker records a non-retryable failure and logs it", async () => {
     });
     const result = runNode(WORKER_PATH, [String(queue.id)], {
       env: workerEnv(ctx, {
-        CONTEXT_VAULT_APP_SERVER_SOCKET: serverInfo.socketPath,
+        RECALL_VAULT_APP_SERVER_SOCKET: serverInfo.socketPath,
       }),
     });
     assert.equal(result.status, 0, result.stderr);
@@ -328,7 +328,7 @@ test("worker records skipped when native compaction is disabled", () => {
   try {
     const queue = enqueue(ctx);
     const result = runNode(WORKER_PATH, [String(queue.id)], {
-      env: workerEnv(ctx, { CONTEXT_VAULT_DISABLE_NATIVE_COMPACT: "1" }),
+      env: workerEnv(ctx, { RECALL_VAULT_DISABLE_NATIVE_COMPACT: "1" }),
     });
     assert.equal(result.status, 0, result.stderr);
     const vault = makeVault(ctx.dataDir);
